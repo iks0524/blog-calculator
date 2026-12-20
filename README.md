@@ -12,6 +12,30 @@ Financial calculators for **상한가와 무한루프** blog.
 
 ---
 
+## 웹 계산기 (브라우저에서 바로 사용)
+
+👉 **https://iks0524.github.io/blog-calculator/**
+
+`index.html` 은 위 파이썬 계산기 4종과 같은 공식·기본값을 브라우저에서 바로 계산할 수 있게
+옮긴 단일 페이지 웹 계산기입니다(외부 CDN 없음, 모바일 우선, 다크 모드 지원).
+
+| 탭 | 주소 | 내용 |
+|---|---|---|
+| 커버드콜 복리 | `?tab=covered-call` | 커버드콜 ETF 복리·분배금 계산기 (재투자 ON/OFF 비교) |
+| 건보료·연금 | `?tab=health` | 2026 건강보험 피부양자 판정·지역가입자 건보료 & 연금저축·IRP 세액공제 |
+| DSR·취득세 | `?tab=dsr` | 2026 스트레스 DSR 주담대 한도(연봉별 포함) & 주택 취득세 |
+| 주식 적정주가 | `?tab=stock` | PER·PBR·ROE 적정주가·목표가 & 배당 복리·재투자 시뮬레이션 |
+
+예시 주소
+- 커버드콜: `?tab=covered-call&initial=1억&monthly=0&growth=2&yield=15&years=10&tax=1.25&reinvest=both`
+- 건보료: `?tab=health&relation=parent&fin=1200만원&publicPension=900만원&property=4억`
+- 연금 세액공제: `?tab=health&sub=pension&basis=salary&income=5000만원&pension=600만원&irp=300만원&isa=0`
+- DSR: `?tab=dsr&income=8000만원&rate=4.5&years=30&region=metro&rateType=periodic&fixedYears=5`
+- 취득세: `?tab=dsr&sub=acq&price=8억&existingHomes=0&areaOver85=1`
+- 주식: `?tab=stock&price=14122&eps=931&targetPer=20&margin=20`
+
+---
+
 ## 공통 사용법
 
 - 스크립트는 저장소 루트에서 바로 실행합니다: `python3 covered_call_calc.py ...`

@@ -1,0 +1,1835 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="상한가와 무한루프 금융 계산기 — 커버드콜 ETF 복리·분배금, 2026 건강보험 피부양자·지역가입자 건보료·연금 세액공제, 스트레스 DSR 주담대 한도·취득세, 주식 적정주가·배당 복리">
+<title>금융 계산기 · 상한가와 무한루프</title>
+<style>
+:root{
+  --bg:#F4F6F9; --card:#FFFFFF; --line:#E3E7EE; --fill:#F1F4F8;
+  --text:#13161C; --muted:#5D6675; --faint:#8A93A3;
+  --accent:#1B4FD8; --accent-soft:#E8EEFF; --on-accent:#FFFFFF;
+  --ok:#157F3B; --ok-soft:#E7F5EC; --warn:#B45309; --warn-soft:#FDF1DF;
+  --bad:#B42318; --bad-soft:#FDECEA;
+  --radius:16px;
+  --shadow:0 1px 2px rgba(16,24,40,.04),0 6px 20px rgba(16,24,40,.05);
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#0E1014; --card:#181B21; --line:#2A2F3A; --fill:#222731;
+    --text:#F2F4F8; --muted:#A9B1C0; --faint:#7C8697;
+    --accent:#7FA3FF; --accent-soft:#1D2A4D; --on-accent:#0E1014;
+    --ok:#5ED488; --ok-soft:#12301E; --warn:#F5A742; --warn-soft:#33260F;
+    --bad:#FF8074; --bad-soft:#3A1916;
+    --shadow:none;
+  }
+}
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0; background:var(--bg); color:var(--text);
+  font-family:Pretendard, system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+  font-size:15px; line-height:1.55; word-break:keep-all; overflow-wrap:break-word;
+  -webkit-tap-highlight-color:transparent; overflow-x:hidden;
+}
+button,input,select{font:inherit; color:inherit}
+.wrap{width:100%; max-width:960px; margin:0 auto; padding:0 16px}
+.hero{padding:26px 0 14px}
+.brand{display:inline-block; margin:0 0 8px; padding:4px 10px; border-radius:999px; background:var(--accent-soft); color:var(--accent); font-size:12px; font-weight:800; letter-spacing:.02em}
+.hero h1{margin:0; font-size:26px; line-height:1.2; letter-spacing:-.02em; font-weight:800}
+.hero p{margin:6px 0 0; color:var(--muted); font-size:13.5px}
+.tabbar{position:sticky; top:0; z-index:20; background:var(--bg); border-bottom:1px solid var(--line)}
+@supports (background: color-mix(in srgb, white 50%, transparent)){
+  .tabbar{background:color-mix(in srgb, var(--bg) 86%, transparent); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px)}
+}
+.tabs{display:flex; gap:8px; overflow-x:auto; padding:10px 16px; scrollbar-width:none; -webkit-overflow-scrolling:touch}
+.tabs::-webkit-scrollbar{display:none}
+.tab{appearance:none; border:1px solid var(--line); background:var(--card); color:var(--text); border-radius:999px; padding:10px 14px; font-size:14px; font-weight:700; white-space:nowrap; cursor:pointer; min-height:42px; transition:background-color .15s, color .15s, border-color .15s, transform .1s}
+.tab:active{transform:scale(.97)}
+.tab[aria-selected="true"]{background:var(--accent); border-color:var(--accent); color:var(--on-accent)}
+main{padding-bottom:10px}
+.panel{padding-top:18px}
+.panel[hidden]{display:none}
+.panel-head h2{margin:0; font-size:20px; line-height:1.3; font-weight:800; letter-spacing:-.01em}
+.panel-head p{margin:6px 0 14px; color:var(--muted); font-size:13.5px; line-height:1.55}
+.card{background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:16px; box-shadow:var(--shadow)}
+.form{display:grid; grid-template-columns:1fr; gap:12px 14px}
+@media (min-width:680px){.form{grid-template-columns:1fr 1fr}}
+.field{display:flex; flex-direction:column; gap:6px; min-width:0}
+.field > span:first-child{font-size:12.5px; font-weight:700; color:var(--muted)}
+.field input[type="text"], .field input[type="number"], .field select{
+  width:100%; min-height:44px; padding:10px 12px; border-radius:10px;
+  border:1px solid var(--line); background:var(--fill);
+  font-size:16px; font-weight:600; outline:none;
+}
+.field input:focus, .field select:focus{border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft)}
+.field small{font-size:11.5px; color:var(--faint); line-height:1.4}
+.input-row{display:flex; align-items:center; gap:8px}
+.input-row input{flex:1; min-width:0}
+.suffix{flex:0 0 auto; font-size:13.5px; font-weight:700; color:var(--muted); min-width:18px}
+.checks{display:flex; flex-wrap:wrap; gap:8px 16px; margin-top:14px}
+.check{display:inline-flex; align-items:center; gap:8px; font-size:13.5px; font-weight:600; cursor:pointer; min-height:32px}
+.check input{width:18px; height:18px; accent-color:var(--accent)}
+.chips{display:flex; flex-wrap:wrap; gap:8px; margin-top:14px}
+.chip{appearance:none; border:1px solid var(--line); background:var(--card); color:var(--text); border-radius:999px; padding:8px 12px; font-size:12.5px; font-weight:700; cursor:pointer; min-height:36px}
+.chip:active{transform:scale(.97)}
+.subtabs{display:inline-flex; flex-wrap:wrap; gap:4px; padding:4px; border-radius:999px; background:var(--fill); margin:0 0 14px}
+.subtab{appearance:none; border:none; background:transparent; color:var(--muted); border-radius:999px; padding:9px 16px; font-size:13.5px; font-weight:700; cursor:pointer; min-height:40px}
+.subtab[aria-selected="true"]{background:var(--card); color:var(--text); box-shadow:0 1px 3px rgba(0,0,0,.10)}
+.subpanel[hidden]{display:none}
+.error{margin-top:14px; padding:12px 14px; border-radius:12px; background:var(--bad-soft); color:var(--bad); font-size:13.5px; font-weight:700; line-height:1.5}
+.results{margin-top:16px; display:flex; flex-direction:column; gap:14px}
+.results:empty{display:none}
+.res-sec{background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:16px; box-shadow:var(--shadow)}
+.res-sec h3{margin:0 0 10px; font-size:15.5px; font-weight:800; letter-spacing:-.01em}
+.res-sec h4{margin:16px 0 6px; font-size:13.5px; font-weight:800; color:var(--muted)}
+.res-sec h4:first-child{margin-top:0}
+.lead{margin:0 0 10px; font-size:13px; color:var(--muted); line-height:1.6}
+.kpis{display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px}
+@media (min-width:720px){.kpis{grid-template-columns:repeat(4, minmax(0,1fr))}}
+.kpis.k2{grid-template-columns:repeat(2, minmax(0,1fr))}
+.kpi{border:1px solid var(--line); background:var(--fill); border-radius:12px; padding:12px; min-width:0}
+.k-label{font-size:11.5px; color:var(--muted); font-weight:700; line-height:1.35}
+.k-value{margin-top:4px; font-size:17px; font-weight:800; letter-spacing:-.01em; line-height:1.25; overflow-wrap:anywhere}
+.k-sub{margin-top:3px; font-size:11.5px; color:var(--faint); line-height:1.4; overflow-wrap:anywhere}
+.kpi.ok .k-value{color:var(--ok)}
+.kpi.bad .k-value{color:var(--bad)}
+.tw{overflow-x:auto; border:1px solid var(--line); border-radius:12px; -webkit-overflow-scrolling:touch}
+.tw table{border-collapse:collapse; width:100%; font-size:12.5px; font-variant-numeric:tabular-nums}
+.tw th{padding:9px 10px; background:var(--fill); font-weight:700; color:var(--muted); text-align:right; white-space:nowrap; border-bottom:1px solid var(--line)}
+.tw td{padding:9px 10px; border-top:1px solid var(--line); text-align:right; white-space:nowrap}
+.tw tbody tr:first-child td{border-top:none}
+.tw th:first-child, .tw td:first-child{text-align:left}
+.tw td.wrap{white-space:normal; text-align:left; min-width:170px; line-height:1.5}
+.tw td.num{text-align:right}
+.tw tr.hl td{background:var(--accent-soft)}
+.badge{display:inline-block; padding:2px 8px; border-radius:999px; font-size:11.5px; font-weight:800; white-space:nowrap}
+.badge.ok{background:var(--ok-soft); color:var(--ok)}
+.badge.bad{background:var(--bad-soft); color:var(--bad)}
+.badge.warn{background:var(--warn-soft); color:var(--warn)}
+.badge.accent{background:var(--accent-soft); color:var(--accent)}
+.verdict{display:flex; align-items:center; gap:8px; padding:13px 15px; border-radius:12px; font-size:15px; font-weight:800; line-height:1.4}
+.verdict.ok{background:var(--ok-soft); color:var(--ok)}
+.verdict.bad{background:var(--bad-soft); color:var(--bad)}
+.verdict.warn{background:var(--warn-soft); color:var(--warn)}
+.sumlist{margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:4px; font-size:13px; line-height:1.6}
+.sumlist li{padding-left:12px; position:relative}
+.sumlist li::before{content:""; position:absolute; left:0; top:.68em; width:4px; height:4px; border-radius:50%; background:var(--faint)}
+.sumlist b{font-weight:800}
+.seg{display:inline-flex; gap:4px; padding:4px; border-radius:10px; background:var(--fill); margin:2px 0 8px}
+.segbtn{appearance:none; border:none; background:transparent; color:var(--muted); border-radius:8px; padding:8px 12px; font-size:12.5px; font-weight:700; cursor:pointer; min-height:36px}
+.segbtn.active{background:var(--card); color:var(--text); box-shadow:0 1px 3px rgba(0,0,0,.10)}
+.note{margin:18px 0 0; padding-top:12px; border-top:1px dashed var(--line); font-size:12px; line-height:1.65; color:var(--muted)}
+footer{padding:34px 0 44px; color:var(--faint); font-size:12px; text-align:center; line-height:1.6}
+</style>
+</head>
+<body>
+
+<header class="hero wrap">
+  <p class="brand">상한가와 무한루프</p>
+  <h1>금융 계산기</h1>
+  <p>2026년 기준 · 가정 기반 간이 계산 · 브라우저에서 바로 계산</p>
+</header>
+
+<nav class="tabbar" aria-label="계산기 선택">
+  <div class="tabs" role="tablist">
+    <button type="button" class="tab" role="tab" id="tab-covered-call" data-tab="covered-call" aria-controls="panel-covered-call" aria-selected="true">커버드콜 복리</button>
+    <button type="button" class="tab" role="tab" id="tab-health" data-tab="health" aria-controls="panel-health" aria-selected="false">건보료·연금</button>
+    <button type="button" class="tab" role="tab" id="tab-dsr" data-tab="dsr" aria-controls="panel-dsr" aria-selected="false">DSR·취득세</button>
+    <button type="button" class="tab" role="tab" id="tab-stock" data-tab="stock" aria-controls="panel-stock" aria-selected="false">주식 적정주가</button>
+  </div>
+</nav>
+
+<main class="wrap">
+
+  <!-- ================= 1. 커버드콜 ================= -->
+  <section class="panel" id="panel-covered-call" role="tabpanel" aria-labelledby="tab-covered-call">
+    <div class="panel-head">
+      <h2>커버드콜 ETF 복리·분배금 계산기</h2>
+      <p>초기 투자금·월 납입액·가격 성장률·분배율·세율을 넣으면 연도별 자산과 분배금을 계산하고, 분배금 재투자 ON/OFF를 비교합니다.</p>
+    </div>
+    <div class="card">
+      <div class="form">
+        <label class="field"><span>초기 투자금</span>
+          <input id="cc-initial" type="text" inputmode="decimal" value="1,000만원" autocomplete="off">
+          <small>예: 1억, 5000만원, 100000000</small>
+        </label>
+        <label class="field"><span>매월 추가 납입액</span>
+          <input id="cc-monthly" type="text" inputmode="decimal" value="0" autocomplete="off">
+          <small>매월 말 납입 가정</small>
+        </label>
+        <label class="field"><span>연 가격(NAV) 성장률</span>
+          <span class="input-row"><input id="cc-growth" type="number" inputmode="decimal" step="any" value="0"><span class="suffix">%</span></span>
+          <small>분배락 반영 후 NAV 성장률</small>
+        </label>
+        <label class="field"><span>연 분배율</span>
+          <span class="input-row"><input id="cc-yield" type="number" inputmode="decimal" step="any" value="8"><span class="suffix">%</span></span>
+          <small>매월 평가자산에 연율 1/12 적용</small>
+        </label>
+        <label class="field"><span>시뮬레이션 기간</span>
+          <span class="input-row"><input id="cc-years" type="number" inputmode="numeric" step="1" min="1" max="60" value="10"><span class="suffix">년</span></span>
+        </label>
+        <label class="field"><span>분배금 세율</span>
+          <span class="input-row"><input id="cc-tax" type="number" inputmode="decimal" step="any" value="15.4"><span class="suffix">%</span></span>
+          <small>일반계좌 15.4 · 연금·IRP 0 · ISA 초과분 9.9</small>
+        </label>
+        <label class="field"><span>분배금 재투자</span>
+          <select id="cc-reinvest">
+            <option value="both" selected>ON / OFF 비교</option>
+            <option value="on">ON (세후 분배금 재투자)</option>
+            <option value="off">OFF (세후 분배금 현금 수령)</option>
+          </select>
+        </label>
+      </div>
+      <div class="chips" aria-label="예시 채우기">
+        <button type="button" class="chip" data-cc-preset="kr">국내 커버드콜 예시 (분배 15% · 성장 2% · 세율 1.25%)</button>
+        <button type="button" class="chip" data-cc-preset="global">해외 커버드콜 예시 (분배 12% · 성장 3% · 세율 15.4%)</button>
+        <button type="button" class="chip" data-cc-preset="reset">초기화</button>
+      </div>
+    </div>
+    <div id="cc-error" class="error" hidden></div>
+    <div id="cc-result" class="results"></div>
+    <p class="note">가정 기반 시뮬레이션이며 투자·세무·법률 자문이 아닙니다. 분배율은 매월 말 평가자산에 연율 1/12로 적용하고, 월 추가 납입은 월말 납입으로 봅니다. 가격 성장률은 분배락을 반영한 뒤의 NAV 성장률이고, 세금은 분배금(배당소득)에만 부과합니다. 가격 상승분 양도소득세·해외주식 과세·수수료는 반영하지 않았습니다.</p>
+  </section>
+
+  <!-- ================= 2. 건보료·연금 ================= -->
+  <section class="panel" id="panel-health" role="tabpanel" aria-labelledby="tab-health" hidden>
+    <div class="panel-head">
+      <h2>2026 건강보험 피부양자·건보료 &amp; 연금 세액공제 계산기</h2>
+      <p>피부양자 자격 요건을 체크하고, 지역가입자로 전환될 때의 예상 월 건보료와 연금저축·IRP 세액공제를 계산합니다.</p>
+    </div>
+
+    <div class="subtabs" role="tablist" aria-label="건보료·연금 계산기 선택">
+      <button type="button" role="tab" class="subtab" data-subtab="health-panel" aria-selected="true">피부양자·건보료</button>
+      <button type="button" role="tab" class="subtab" data-subtab="pension-panel" aria-selected="false">연금 세액공제</button>
+    </div>
+
+    <div class="subpanel" id="health-panel">
+      <div class="card">
+        <div class="form">
+          <label class="field"><span>직장가입자와의 관계</span>
+            <select id="h-relation">
+              <option value="spouse" selected>배우자</option>
+              <option value="parent">직계존속(부모)</option>
+              <option value="child">직계비속(자녀)</option>
+              <option value="sibling">형제자매</option>
+            </select>
+          </label>
+          <label class="field"><span>금융소득 (연간 이자+배당, 세전)</span>
+            <input id="h-fin" type="text" inputmode="decimal" value="0" autocomplete="off">
+            <small>합계 1,000만원 초과 시 전액 합산</small>
+          </label>
+          <label class="field"><span>공적연금 (국민연금 등 연 수령액)</span>
+            <input id="h-public" type="text" inputmode="decimal" value="0" autocomplete="off">
+          </label>
+          <label class="field"><span>근로소득 (총급여)</span>
+            <input id="h-earned" type="text" inputmode="decimal" value="0" autocomplete="off">
+          </label>
+          <label class="field"><span>사업소득금액 (필요경비 차감 후)</span>
+            <input id="h-business" type="text" inputmode="decimal" value="0" autocomplete="off">
+          </label>
+          <label class="field"><span>기타소득금액</span>
+            <input id="h-other" type="text" inputmode="decimal" value="0" autocomplete="off">
+          </label>
+          <label class="field"><span>재산세 과세표준 합계</span>
+            <input id="h-property" type="text" inputmode="decimal" value="0" autocomplete="off">
+            <small>공시가격·시가가 아닌 재산세 과세표준</small>
+          </label>
+        </div>
+        <div class="checks">
+          <label class="check"><input type="checkbox" id="h-registered"><span>사업자등록자</span></label>
+          <label class="check"><input type="checkbox" id="h-rental"><span>주택임대소득 있음</span></label>
+          <label class="check"><input type="checkbox" id="h-include-fun"><span>1,000만원 이하 금융소득도 합산 (보수적 가정)</span></label>
+        </div>
+        <div class="chips">
+          <button type="button" class="chip" data-h-preset="keep">사례 ② 유지 예시 (재산 4억·금융 1,200만·연금 600만)</button>
+          <button type="button" class="chip" data-h-preset="drop">사례 ③ 탈락 예시 (재산 4억·금융 1,200만·연금 900만)</button>
+          <button type="button" class="chip" data-h-preset="reset">초기화</button>
+        </div>
+      </div>
+      <div id="h-error" class="error" hidden></div>
+      <div id="h-result" class="results"></div>
+      <p class="note">가정 기반 시뮬레이션이며 투자·세무·법률 자문이 아닙니다. 금융소득 1,000만원 이하 미합산은 국민건강보험법 시행규칙 제44조① 단서에 따른 것으로 공단 실무·해석에 따라 달라질 수 있습니다. 사적연금(연금저축·IRP) 수령액과 ISA 운용수익은 현행 실무상 미반영(제도 변경 논의 있음)이고, 전월세 평가액·주택금융부채 공제·경감·부부 동반 판정은 반영하지 않은 간이 계산입니다. 실제 자격·보험료는 국민건강보험공단(1577-1000)에서 확인하세요.</p>
+    </div>
+
+    <div class="subpanel" id="pension-panel" hidden>
+      <div class="card">
+        <div class="form">
+          <label class="field"><span>소득 기준</span>
+            <select id="p-basis">
+              <option value="salary" selected>총급여 (기준 5,500만원)</option>
+              <option value="total">종합소득금액 (기준 4,500만원)</option>
+            </select>
+          </label>
+          <label class="field"><span>소득금액</span>
+            <input id="p-income" type="text" inputmode="decimal" value="5,000만원" autocomplete="off">
+            <small>총급여 또는 종합소득금액</small>
+          </label>
+          <label class="field"><span>연금저축 연간 납입액</span>
+            <input id="p-pension" type="text" inputmode="decimal" value="600만원" autocomplete="off">
+            <small>세액공제 단독 한도 600만원</small>
+          </label>
+          <label class="field"><span>IRP·DC 퇴직연금 본인 추가납입액</span>
+            <input id="p-irp" type="text" inputmode="decimal" value="300만원" autocomplete="off">
+            <small>연금저축과 합산 900만원 한도</small>
+          </label>
+          <label class="field"><span>ISA 만기 후 연금계좌 전환금액</span>
+            <input id="p-isa" type="text" inputmode="decimal" value="0" autocomplete="off">
+            <small>전환금액의 10%, 최대 300만원 추가 공제</small>
+          </label>
+        </div>
+        <div class="chips">
+          <button type="button" class="chip" data-p-preset="reset">초기화</button>
+        </div>
+      </div>
+      <div id="p-error" class="error" hidden></div>
+      <div id="p-result" class="results"></div>
+      <p class="note">가정 기반 시뮬레이션이며 투자·세무·법률 자문이 아닙니다. 2026년 귀속 기준 세액공제 한도는 연금저축 600만원, 연금저축+IRP 합산 900만원이며 공제율은 총급여 5,500만원(종합소득 4,500만원) 이하 16.5%, 초과 13.2%(지방소득세 포함)입니다. 실제 환급액은 산출세액과 다른 세액공제에 따라 달라질 수 있고, 55세 이전 중도해지 시 세액공제 받은 금액과 운용수익에 16.5% 기타소득세가 부과됩니다.</p>
+    </div>
+  </section>
+
+  <!-- ================= 3. DSR·취득세 ================= -->
+  <section class="panel" id="panel-dsr" role="tabpanel" aria-labelledby="tab-dsr" hidden>
+    <div class="panel-head">
+      <h2>2026 스트레스 DSR 주담대 한도 &amp; 취득세 계산기</h2>
+      <p>수도권·규제지역(3단계)과 지방 비규제지역(2단계)의 스트레스 금리, 금리유형별 반영비율, 기존 대출을 반영해 최대 대출 한도를 계산합니다. 주택 취득세도 함께 계산할 수 있습니다.</p>
+    </div>
+
+    <div class="subtabs" role="tablist" aria-label="부동산 계산기 선택">
+      <button type="button" role="tab" class="subtab" data-subtab="dsr-panel" aria-selected="true">스트레스 DSR 한도</button>
+      <button type="button" role="tab" class="subtab" data-subtab="acq-panel" aria-selected="false">취득세</button>
+    </div>
+
+    <div class="subpanel" id="dsr-panel">
+      <div class="card">
+        <div class="form">
+          <label class="field"><span>연소득</span>
+            <input id="d-income" type="text" inputmode="decimal" value="6,000만원" autocomplete="off">
+          </label>
+          <label class="field"><span>약정 대출금리</span>
+            <span class="input-row"><input id="d-rate" type="number" inputmode="decimal" step="any" value="4.5"><span class="suffix">%</span></span>
+          </label>
+          <label class="field"><span>만기</span>
+            <span class="input-row"><input id="d-years" type="number" inputmode="numeric" step="1" min="1" max="60" value="30"><span class="suffix">년</span></span>
+          </label>
+          <label class="field"><span>DSR 한도</span>
+            <span class="input-row"><input id="d-limit" type="number" inputmode="decimal" step="any" value="40"><span class="suffix">%</span></span>
+            <small>은행 40 · 2금융 50</small>
+          </label>
+          <label class="field"><span>기존 대출 연간 원리금</span>
+            <input id="d-existing" type="text" inputmode="decimal" value="0" autocomplete="off">
+          </label>
+          <label class="field"><span>대출금액 (선택)</span>
+            <input id="d-loan" type="text" inputmode="decimal" value="" placeholder="예: 3억" autocomplete="off">
+            <small>입력하면 해당 대출의 DSR을 판정합니다</small>
+          </label>
+          <label class="field"><span>지역</span>
+            <select id="d-region">
+              <option value="none" selected>스트레스 미적용</option>
+              <option value="metro">수도권·규제지역 (3.0%p · 3단계)</option>
+              <option value="local">지방 비규제 (0.75%p · 2단계)</option>
+            </select>
+          </label>
+          <label class="field"><span>금리유형</span>
+            <select id="d-type">
+              <option value="variable" selected>변동형</option>
+              <option value="mixed">혼합형 (고정기간)</option>
+              <option value="periodic">주기형 (변동주기)</option>
+              <option value="fixed">만기까지 고정</option>
+            </select>
+          </label>
+          <label class="field"><span>고정기간 · 변동주기</span>
+            <span class="input-row"><input id="d-fixed" type="number" inputmode="numeric" step="1" min="0" max="60" value="5"><span class="suffix">년</span></span>
+            <small>혼합형의 고정금리 기간 또는 주기형의 금리변동주기 (예: 5년)</small>
+          </label>
+          <label class="field"><span>스트레스 가산금리 직접 지정 (선택)</span>
+            <span class="input-row"><input id="d-stress" type="number" inputmode="decimal" step="any" value="" placeholder="예: 1.8"><span class="suffix">%p</span></span>
+            <small>비워두면 지역·금리유형으로 자동 계산</small>
+          </label>
+        </div>
+        <div class="chips">
+          <button type="button" class="chip" data-d-preset="metro-var">예시: 연봉 5,000만 · 4.5% · 30년 · 수도권 변동형 · 3억 대출</button>
+          <button type="button" class="chip" data-d-preset="reset">초기화</button>
+        </div>
+      </div>
+      <div id="d-error" class="error" hidden></div>
+      <div id="d-result" class="results"></div>
+      <p class="note">가정 기반 시뮬레이션이며 투자·세무·법률 자문이 아닙니다. DSR = (신규 대출 연 원리금 + 기존 대출 연 원리금) ÷ 연소득, 원리금균등·거치 없는 상환 가정입니다. 스트레스 금리는 한도 심사에만 쓰이며 실제 납부 이자에는 붙지 않습니다. 2026-12 기준 수도권·규제지역 주담대 3.0%p(3단계), 지방 주담대 0.75%p(2단계, 2027.1.1~6.30 연장 예고)가 적용됩니다. LTV, 주택가격별 대출 한도(수도권 6억·4억·2억원 등), 은행 자체 심사, 신용대출 만기 산정은 미반영입니다.</p>
+    </div>
+
+    <div class="subpanel" id="acq-panel" hidden>
+      <div class="card">
+        <div class="form">
+          <label class="field"><span>취득가액 (매수가)</span>
+            <input id="a-price" type="text" inputmode="decimal" value="8억" autocomplete="off">
+            <small>예: 8억, 850000000</small>
+          </label>
+          <label class="field"><span>취득 전 보유 주택 수</span>
+            <span class="input-row"><input id="a-homes" type="number" inputmode="numeric" step="1" min="0" max="20" value="0"><span class="suffix">채</span></span>
+            <small>0이면 무주택 → 1주택 취득</small>
+          </label>
+        </div>
+        <div class="checks">
+          <label class="check"><input type="checkbox" id="a-adjust"><span>조정대상지역</span></label>
+          <label class="check"><input type="checkbox" id="a-corporate"><span>법인 취득</span></label>
+          <label class="check"><input type="checkbox" id="a-temp2"><span>일시적 2주택</span></label>
+          <label class="check"><input type="checkbox" id="a-over85"><span>전용면적 85㎡ 초과 (농어촌특별세 대상)</span></label>
+        </div>
+        <div class="chips">
+          <button type="button" class="chip" data-a-preset="ex8">예시: 8억 · 1주택 · 85㎡ 초과</button>
+          <button type="button" class="chip" data-a-preset="reset">초기화</button>
+        </div>
+      </div>
+      <div id="a-error" class="error" hidden></div>
+      <div id="a-result" class="results"></div>
+      <p class="note">가정 기반 시뮬레이션이며 투자·세무·법률 자문이 아닙니다. 1세대 1주택 6억 초과~9억 이하 세율은 (취득가액(억)×2/3−3)%이고, 다주택 중과는 조정대상지역 2주택 8%·3주택 이상 12%, 비조정 3주택 8%·4주택 이상 12%, 법인 12%입니다. 지방교육세는 표준세율 구간 취득세율의 10%(중과 0.4%), 농어촌특별세는 전용 85㎡ 초과 시 표준 0.2% / 8% 중과 0.6% / 12% 중과 1.0%입니다. 주택 수 제외(상속 5년 내·저가주택·농어촌주택 등), 감면, 고급주택 중과, 증여·상속 취득세는 미반영입니다. 신고·납부 기한은 취득일부터 60일 이내(상속 등 별도)입니다.</p>
+    </div>
+  </section>
+
+  <!-- ================= 4. 주식 적정주가 ================= -->
+  <section class="panel" id="panel-stock" role="tabpanel" aria-labelledby="tab-stock" hidden>
+    <div class="panel-head">
+      <h2>주식 적정주가(PER·PBR·ROE)·목표가·배당 복리 계산기</h2>
+      <p>현재 주가와 EPS·BPS·ROE로 PER·PBR·ROE를 구하고, 목표 PER·목표 PBR·요구수익률 기준 적정주가 범위를 산출합니다. DPS와 성장률을 넣으면 배당 재투자 복리도 시뮬레이션합니다.</p>
+    </div>
+    <div class="card">
+      <h4 style="margin:0 0 10px;font-size:12.5px;color:var(--muted);font-weight:800">밸류에이션</h4>
+      <div class="form">
+        <label class="field"><span>현재 주가 (원)</span>
+          <input id="s-price" type="text" inputmode="decimal" value="50000" autocomplete="off">
+        </label>
+        <label class="field"><span>EPS (주당순이익, 원)</span>
+          <input id="s-eps" type="text" inputmode="decimal" value="4000" autocomplete="off">
+        </label>
+        <label class="field"><span>BPS (주당자산, 원)</span>
+          <input id="s-bps" type="text" inputmode="decimal" value="30000" autocomplete="off">
+        </label>
+        <label class="field"><span>ROE</span>
+          <span class="input-row"><input id="s-roe" type="number" inputmode="decimal" step="any" value="" placeholder="비우면 EPS ÷ BPS"><span class="suffix">%</span></span>
+        </label>
+        <label class="field"><span>예상 순이익 (원, 선택)</span>
+          <input id="s-net-income" type="text" inputmode="decimal" value="" placeholder="예: 1500억" autocomplete="off">
+          <small>발행주식수와 함께 입력하면 EPS·시가총액 산출</small>
+        </label>
+        <label class="field"><span>발행주식수 (주, 선택)</span>
+          <input id="s-shares-out" type="text" inputmode="decimal" value="" placeholder="예: 5000만" autocomplete="off">
+        </label>
+        <label class="field"><span>EPS 성장률 (선택)</span>
+          <span class="input-row"><input id="s-eps-growth" type="number" inputmode="decimal" step="any" value="" placeholder="예: 10"><span class="suffix">%</span></span>
+          <small>예상 EPS·선행 PER 계산</small>
+        </label>
+        <label class="field"><span>목표 PER</span>
+          <span class="input-row"><input id="s-target-per" type="text" inputmode="decimal" value="12"><span class="suffix">배</span></span>
+        </label>
+        <label class="field"><span>목표 PBR</span>
+          <span class="input-row"><input id="s-target-pbr" type="text" inputmode="decimal" value="1.5"><span class="suffix">배</span></span>
+        </label>
+        <label class="field"><span>요구수익률</span>
+          <span class="input-row"><input id="s-req" type="number" inputmode="decimal" step="any" value="8"><span class="suffix">%</span></span>
+          <small>ROE ÷ 요구수익률 = 적정 PBR</small>
+        </label>
+        <label class="field"><span>적정주가 범위 여유율</span>
+          <span class="input-row"><input id="s-margin" type="number" inputmode="decimal" step="any" value="20"><span class="suffix">%</span></span>
+          <small>각 방식 기준값 ± 여유율</small>
+        </label>
+      </div>
+      <h4 style="margin:18px 0 10px;font-size:12.5px;color:var(--muted);font-weight:800">배당 복리 시뮬레이션</h4>
+      <div class="form">
+        <label class="field"><span>DPS (주당 연간 배당금, 원)</span>
+          <input id="s-dps" type="text" inputmode="decimal" value="1200" autocomplete="off">
+        </label>
+        <label class="field"><span>배당성향 (선택)</span>
+          <span class="input-row"><input id="s-payout" type="number" inputmode="decimal" step="any" value="" placeholder="DPS 없을 때"><span class="suffix">%</span></span>
+        </label>
+        <label class="field"><span>배당 성장률</span>
+          <span class="input-row"><input id="s-div-growth" type="number" inputmode="decimal" step="any" value="5"><span class="suffix">%</span></span>
+        </label>
+        <label class="field"><span>주가 성장률</span>
+          <span class="input-row"><input id="s-price-growth" type="number" inputmode="decimal" step="any" value="3"><span class="suffix">%</span></span>
+        </label>
+        <label class="field"><span>기간</span>
+          <span class="input-row"><input id="s-years" type="number" inputmode="numeric" step="1" min="1" max="60" value="10"><span class="suffix">년</span></span>
+        </label>
+        <label class="field"><span>보유 주식 수</span>
+          <span class="input-row"><input id="s-shares" type="text" inputmode="decimal" value="100"><span class="suffix">주</span></span>
+        </label>
+        <label class="field"><span>배당소득세율</span>
+          <span class="input-row"><input id="s-tax" type="number" inputmode="decimal" step="any" value="15.4"><span class="suffix">%</span></span>
+          <small>일반계좌 15.4 · ISA 초과분 9.9 · 과세이연 0</small>
+        </label>
+        <label class="field"><span>배당 재투자</span>
+          <select id="s-reinvest">
+            <option value="both" selected>ON / OFF 비교</option>
+            <option value="on">ON (세후 배당 재투자)</option>
+            <option value="off">OFF (세후 배당 현금 수령)</option>
+          </select>
+        </label>
+      </div>
+      <div class="chips">
+        <button type="button" class="chip" data-s-preset="reset">초기화</button>
+      </div>
+    </div>
+    <div id="s-error" class="error" hidden></div>
+    <div id="s-result" class="results"></div>
+    <p class="note">가정 기반 시뮬레이션이며 투자·세무·법률 자문이 아닙니다. PER = 주가 ÷ EPS, PBR = 주가 ÷ BPS, ROE = EPS ÷ BPS이며 적정주가는 입력한 목표 배수·요구수익률에 따른 기계적 계산으로 투자 추천이 아닙니다. 적정주가 범위는 각 방식 기준값의 ±여유율이고 종합 범위는 방식별 범위의 최소~최대입니다. 배당은 연 1회·연말 지급, 재투자는 세후 배당금으로 연말 주가에 매수하는 것으로 단순화했습니다. 배당소득 2,000만원 초과 시 금융소득 종합과세 대상이며 본 계산기는 원천징수 세율만 반영합니다.</p>
+  </section>
+
+</main>
+
+<footer class="wrap">
+  상한가와 무한루프 · 금융 계산기<br>
+  모든 수치는 입력한 가정에 따른 참고용 간이 계산입니다.
+</footer>
+
+<noscript><p class="wrap note">이 계산기는 JavaScript가 필요합니다.</p></noscript>
+
+<script>
+(function(){
+'use strict';
+
+/* =====================================================================
+   공통 유틸
+   ===================================================================== */
+var $ = function(id){ return document.getElementById(id); };
+function esc(s){
+  return String(s).replace(/[&<>"']/g, function(c){
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+  });
+}
+
+function parseMoney(text){
+  if (text === null || text === undefined) return NaN;
+  var s = String(text).trim().replace(/[,_\s]/g, '');
+  if (!s) return NaN;
+  if (s.slice(-1) === '원') s = s.slice(0, -1);
+  var mult = 1;
+  if (s.slice(-1) === '억') { mult = 1e8; s = s.slice(0, -1); }
+  else if (s.slice(-1) === '만') { mult = 1e4; s = s.slice(0, -1); }
+  if (!s) return NaN;
+  var v = Number(s);
+  return isFinite(v) ? v * mult : NaN;
+}
+function parseNum(text){
+  if (text === null || text === undefined) return NaN;
+  var s = String(text).trim().replace(/[,_\s%]/g, '');
+  if (!s) return NaN;
+  var v = Number(s);
+  return isFinite(v) ? v : NaN;
+}
+function readNum(id, dflt){
+  var el = $(id); if (!el) return dflt;
+  var raw = String(el.value).trim();
+  if (raw === '') return dflt;
+  var v = parseNum(raw);
+  return isFinite(v) ? v : NaN;
+}
+function readMoney(id, dflt){
+  var el = $(id); if (!el) return dflt;
+  var raw = String(el.value).trim();
+  if (raw === '') return dflt;
+  var v = parseMoney(raw);
+  return isFinite(v) ? v : NaN;
+}
+function readOptNum(id){
+  var el = $(id); if (!el) return null;
+  var raw = String(el.value).trim();
+  if (raw === '') return null;
+  var v = parseNum(raw);
+  return isFinite(v) ? v : NaN;
+}
+function readOptMoney(id){
+  var el = $(id); if (!el) return null;
+  var raw = String(el.value).trim();
+  if (raw === '') return null;
+  var v = parseMoney(raw);
+  return isFinite(v) ? v : NaN;
+}
+
+function fmtNum(v, digits){
+  digits = digits || 0;
+  if (v === null || v === undefined || !isFinite(v)) return '–';
+  var f = Math.pow(10, digits);
+  var n = Math.round(v * f) / f;
+  if (Object.is(n, -0)) n = 0;
+  return n.toLocaleString('ko-KR', {minimumFractionDigits: digits, maximumFractionDigits: digits});
+}
+function fmtWon(v, digits){ return fmtNum(v, digits) + '원'; }
+function fmtEok(value, digits){
+  digits = (digits === undefined) ? 2 : digits;
+  var v = Number(value);
+  if (!isFinite(v)) return '–';
+  var sign = v < 0 ? '-' : '';
+  v = Math.abs(v);
+  if (v >= 1e12){
+    var jo = Math.floor(v / 1e12);
+    var rest = v - jo * 1e12;
+    if (rest >= 1e8) return sign + jo + '조 ' + fmtNum(rest / 1e8, 0) + '억원';
+    if (rest >= 1e4) return sign + jo + '조 ' + fmtNum(rest / 1e4, 0) + '만원';
+    return sign + jo + '조원';
+  }
+  if (v >= 1e8){
+    var eok = Math.floor(v / 1e8);
+    var r2 = Math.round(v - eok * 1e8);
+    if (r2 >= 10000) return sign + eok + '억 ' + fmtNum(r2 / 1e4, 0) + '만원';
+    if (r2 > 0) return sign + eok + '억 ' + fmtNum(r2, 0) + '원';
+    return sign + eok + '억원';
+  }
+  if (v >= 1e4){
+    return sign + fmtNum(v / 1e4, digits) + '만원';
+  }
+  return sign + fmtNum(Math.round(v), 0) + '원';
+}
+function pct(v, digits){ return fmtNum(v, digits === undefined ? 2 : digits) + '%'; }
+function signedPct(v, digits){ return (v >= 0 ? '+' : '') + fmtNum(v, digits === undefined ? 2 : digits) + '%'; }
+function signedPctPoint(v, digits){ return (v >= 0 ? '+' : '') + fmtNum(v, digits === undefined ? 2 : digits) + '%p'; }
+function fmtRate(pctVal){
+  var r = Math.round(pctVal * 10000) / 10000;
+  if (Object.is(r, -0)) r = 0;
+  return r + '%';
+}
+function fmtShares(v){
+  return Math.abs(v - Math.round(v)) < 1e-9 ? fmtNum(v, 0) : fmtNum(v, 2);
+}
+function trimNum(v){
+  return Number(v).toLocaleString('ko-KR', {maximumFractionDigits: 4});
+}
+
+function cellHtml(c, i){
+  var cls = i > 0 ? 'num' : '';
+  if (c && typeof c === 'object'){
+    if (c.cls) cls += ' ' + c.cls;
+    return '<td class="' + cls.trim() + '">' + c.html + '</td>';
+  }
+  var text = (c === null || c === undefined) ? '' : String(c);
+  if (i > 0 && text.length > 24) cls += ' wrap';
+  return '<td class="' + cls.trim() + '">' + esc(text) + '</td>';
+}
+function table(headers, rows){
+  var h = '<div class="tw"><table><thead><tr>';
+  for (var i = 0; i < headers.length; i++) h += '<th>' + esc(headers[i]) + '</th>';
+  h += '</tr></thead><tbody>';
+  for (var r = 0; r < rows.length; r++){
+    var row = rows[r];
+    var hl = row && row.__hl;
+    var cells = hl ? row.cells : row;
+    h += '<tr' + (hl ? ' class="hl"' : '') + '>';
+    for (var c = 0; c < cells.length; c++) h += cellHtml(cells[c], c);
+    h += '</tr>';
+  }
+  return h + '</tbody></table></div>';
+}
+function kpis(items, cls){
+  var h = '<div class="kpis' + (cls ? ' ' + cls : '') + '">';
+  for (var i = 0; i < items.length; i++){
+    var it = items[i];
+    h += '<div class="kpi' + (it.tone ? ' ' + it.tone : '') + '">'
+       + '<div class="k-label">' + esc(it.label) + '</div>'
+       + '<div class="k-value">' + esc(it.value) + '</div>'
+       + (it.sub ? '<div class="k-sub">' + esc(it.sub) + '</div>' : '')
+       + '</div>';
+  }
+  return h + '</div>';
+}
+function sec(title, inner){
+  return '<section class="res-sec">' + (title ? '<h3>' + esc(title) + '</h3>' : '') + inner + '</section>';
+}
+function sumList(items){
+  var h = '<ul class="sumlist">';
+  for (var i = 0; i < items.length; i++) h += '<li>' + items[i] + '</li>';
+  return h + '</ul>';
+}
+function showError(errId, outId, msg){
+  var e = $(errId); e.textContent = msg; e.hidden = false; $(outId).innerHTML = '';
+}
+function clearError(errId){ var e = $(errId); e.hidden = true; e.textContent = ''; }
+
+/* =====================================================================
+   1. 커버드콜 ETF 복리·분배금
+   ===================================================================== */
+function calcCoveredCall(initial, monthly, priceGrowth, yieldRate, years, taxRate, reinvest){
+  var monthlyGrowth = priceGrowth ? Math.pow(1 + priceGrowth, 1 / 12) - 1 : 0;
+  var monthlyYield = yieldRate / 12;
+  var value = initial, principal = initial, cash = 0;
+  var cumGross = 0, cumNet = 0, cumTax = 0;
+  var rows = [{
+    year: 0, principal: principal, asset: value, cash: cash, totalAssets: value + cash,
+    annualDistGross: 0, annualDistNet: 0, monthlyDistGross: 0, monthlyDistNet: 0,
+    cumDistGross: 0, cumDistNet: 0, cumTax: 0, totalReturnPct: 0
+  }];
+  for (var year = 1; year <= years; year++){
+    var yearGross = 0, yearNet = 0;
+    for (var m = 0; m < 12; m++){
+      value *= 1 + monthlyGrowth;
+      if (monthly){ value += monthly; principal += monthly; }
+      var gross = value * monthlyYield;
+      var tax = gross * taxRate;
+      var net = gross - tax;
+      yearGross += gross; yearNet += net;
+      cumGross += gross; cumTax += tax; cumNet += net;
+      if (reinvest) value += net; else cash += net;
+    }
+    var totalAssets = value + cash;
+    rows.push({
+      year: year, principal: principal, asset: value, cash: cash, totalAssets: totalAssets,
+      annualDistGross: yearGross, annualDistNet: yearNet,
+      monthlyDistGross: yearGross / 12, monthlyDistNet: yearNet / 12,
+      cumDistGross: cumGross, cumDistNet: cumNet, cumTax: cumTax,
+      totalReturnPct: principal > 0 ? (totalAssets - principal) / principal * 100 : 0
+    });
+  }
+  return { rows: rows, final: rows[rows.length - 1] };
+}
+
+var ccDetailMode = 'on';
+
+function renderCC(){
+  var errId = 'cc-error', outId = 'cc-result';
+  var initial = readMoney('cc-initial', NaN);
+  var monthly = readMoney('cc-monthly', 0);
+  var growthPct = readNum('cc-growth', 0);
+  var yieldPct = readNum('cc-yield', 8);
+  var years = parseInt($('cc-years').value, 10);
+  var taxPct = readNum('cc-tax', 15.4);
+  var mode = $('cc-reinvest').value;
+
+  if (!isFinite(initial)) return showError(errId, outId, '초기 투자금을 숫자로 입력하세요. (예: 1억, 5000만원, 100000000)');
+  if (!isFinite(monthly)) return showError(errId, outId, '매월 추가 납입액을 숫자로 입력하세요. (예: 50만원, 0)');
+  if (!isFinite(growthPct)) return showError(errId, outId, '연 가격 성장률을 숫자로 입력하세요.');
+  if (!isFinite(yieldPct)) return showError(errId, outId, '연 분배율을 숫자로 입력하세요.');
+  if (!isFinite(taxPct)) return showError(errId, outId, '분배금 세율을 숫자로 입력하세요.');
+  if (!isFinite(years) || years < 1 || years > 60) return showError(errId, outId, '시뮬레이션 기간은 1~60년 사이 정수로 입력하세요.');
+  if (growthPct <= -100) return showError(errId, outId, '연 가격 성장률은 -100%보다 커야 합니다.');
+  if (yieldPct < 0) return showError(errId, outId, '연 분배율은 0% 이상이어야 합니다.');
+  if (taxPct < 0 || taxPct > 100) return showError(errId, outId, '분배금 세율은 0~100% 범위여야 합니다.');
+  if (initial + monthly * years * 12 <= 0) return showError(errId, outId, '초기 투자금 또는 월 납입액이 0보다 커야 합니다.');
+  clearError(errId);
+
+  var args = [initial, monthly, growthPct / 100, yieldPct / 100, years, taxPct / 100];
+  var on = calcCoveredCall.apply(null, args.concat([true]));
+  var off = calcCoveredCall.apply(null, args.concat([false]));
+  var diff = on.final.totalAssets - off.final.totalAssets;
+
+  var html = '';
+  html += sec('핵심 요약', kpis([
+    { label: '최종 총자산 · 재투자 ON', value: fmtEok(on.final.totalAssets), sub: fmtWon(on.final.totalAssets) + ' · 총수익률 ' + pct(on.final.totalReturnPct) },
+    { label: '최종 총자산 · 재투자 OFF', value: fmtEok(off.final.totalAssets), sub: fmtWon(off.final.totalAssets) + ' · 총수익률 ' + pct(off.final.totalReturnPct) },
+    { label: '재투자 ON − OFF 차이', value: fmtEok(diff), sub: signedPctPoint(on.final.totalReturnPct - off.final.totalReturnPct) + ' · 총자산 기준' },
+    { label: '최종 월 분배금 (세후 · ON)', value: fmtWon(on.final.monthlyDistNet), sub: '연 세전 ' + fmtWon(on.final.annualDistGross) }
+  ]));
+
+  function summaryBlock(title, r, reinvest){
+    var f = r.final;
+    var items = [
+      '최종 평가자산 <b>' + fmtWon(f.asset) + '</b> (' + fmtEok(f.asset) + ')' + (reinvest ? '' : ' · 누적 현금분배금 ' + fmtWon(f.cash) + ' (' + fmtEok(f.cash) + ')'),
+      '최종 연 분배금(세전) ' + fmtWon(f.annualDistGross) + ' / 월 세전 ' + fmtWon(f.monthlyDistGross) + ' / 월 세후 ' + fmtWon(f.monthlyDistNet),
+      '누적 원금 ' + fmtWon(f.principal) + ' · 누적 세전 분배금 ' + fmtWon(f.cumDistGross) + ' · 누적 세후 분배금 ' + fmtWon(f.cumDistNet) + ' · 총 세금 ' + fmtWon(f.cumTax),
+      '총자산 ' + fmtWon(f.totalAssets) + ' (' + fmtEok(f.totalAssets) + ') · 총수익률 ' + pct(f.totalReturnPct) + ' (평가손익 ' + (f.totalAssets - f.principal >= 0 ? '+' : '') + fmtEok(f.totalAssets - f.principal) + ')'
+    ];
+    return '<h4>' + esc(title) + '</h4>' + sumList(items);
+  }
+
+  var sumHtml = '';
+  if (mode === 'both') sumHtml = summaryBlock('재투자 ON (분배금 세후 재투자)', on, true) + summaryBlock('재투자 OFF (분배금 세후 현금 수령)', off, false);
+  else if (mode === 'on') sumHtml = summaryBlock('재투자 ON (분배금 세후 재투자)', on, true);
+  else sumHtml = summaryBlock('재투자 OFF (분배금 세후 현금 수령)', off, false);
+  html += sec('상세 요약', sumHtml);
+
+  if (mode === 'both'){
+    var cmpRows = [
+      ['누적 원금', fmtNum(on.final.principal), fmtNum(off.final.principal), '0'],
+      ['최종 평가자산', fmtNum(on.final.asset), fmtNum(off.final.asset), fmtNum(on.final.asset - off.final.asset)],
+      ['누적 세후 분배금(참고)', fmtNum(on.final.cumDistNet), fmtNum(off.final.cumDistNet), fmtNum(on.final.cumDistNet - off.final.cumDistNet)],
+      ['최종 총자산', fmtNum(on.final.totalAssets), fmtNum(off.final.totalAssets), fmtNum(on.final.totalAssets - off.final.totalAssets)],
+      ['누적 세금', fmtNum(on.final.cumTax), fmtNum(off.final.cumTax), fmtNum(on.final.cumTax - off.final.cumTax)],
+      ['총수익률', pct(on.final.totalReturnPct), pct(off.final.totalReturnPct), signedPctPoint(on.final.totalReturnPct - off.final.totalReturnPct)]
+    ];
+    html += sec('재투자 ON vs OFF 비교 (최종)',
+      table(['항목', '재투자 ON(원)', '재투자 OFF(원)', '차이(ON−OFF)'], cmpRows)
+      + '<p class="lead" style="margin:10px 0 0">' + years + '년 후 재투자 ON이 OFF보다 총자산 기준 ' + fmtEok(diff) + ' (총수익률 ' + signedPctPoint(on.final.totalReturnPct - off.final.totalReturnPct) + ') 더 많습니다.</p>');
+  }
+
+  var detailMode = mode === 'both' ? ccDetailMode : mode;
+  var res = detailMode === 'on' ? on : off;
+  var yrRows = [];
+  for (var i = 0; i < res.rows.length; i++){
+    var r = res.rows[i];
+    yrRows.push([
+      r.year + '년차', fmtNum(r.principal), fmtNum(r.asset), fmtNum(r.annualDistGross),
+      fmtNum(r.monthlyDistGross), fmtNum(r.monthlyDistNet), fmtNum(r.cumDistNet), pct(r.totalReturnPct)
+    ]);
+  }
+  var segHtml = '';
+  if (mode === 'both'){
+    segHtml = '<div class="seg" role="group" aria-label="연도별 상세 재투자 모드">'
+      + '<button type="button" class="segbtn' + (detailMode === 'on' ? ' active' : '') + '" data-cc-mode="on">재투자 ON 상세</button>'
+      + '<button type="button" class="segbtn' + (detailMode === 'off' ? ' active' : '') + '" data-cc-mode="off">재투자 OFF 상세</button>'
+      + '</div>';
+  }
+  html += sec('연도별 상세 · ' + (detailMode === 'on' ? '재투자 ON' : '재투자 OFF'),
+    segHtml + table(['연차', '누적 원금(원)', '평가자산(원)', '연 분배금 세전(원)', '월 분배금 세전(원)', '월 분배금 세후(원)', '누적 분배금 세후(원)', '총수익률'], yrRows));
+
+  var out = $(outId);
+  out.innerHTML = html;
+  var btns = out.querySelectorAll('[data-cc-mode]');
+  for (var b = 0; b < btns.length; b++){
+    btns[b].addEventListener('click', function(){
+      ccDetailMode = this.getAttribute('data-cc-mode');
+      renderCC();
+    });
+  }
+}
+
+/* =====================================================================
+   2-1. 피부양자 자격 체크 + 지역가입자 건보료
+   ===================================================================== */
+var HEALTH_RATE = 0.0719, LTC_RATE = 0.009448, POINT_VALUE = 211.5;
+var REGIONAL_MIN = 20160, REGIONAL_MAX = 4591740, INCOME_FLOOR_MONTHLY = 280000;
+var PROPERTY_DEDUCTION = 100000000;
+var DEP_INCOME_LIMIT = 20000000, DEP_INCOME_LIMIT_HIGH = 10000000;
+var PROP_BASE_LIMIT = 540000000, PROP_BASE_LIMIT_HIGH = 900000000;
+var SIBLING_PROPERTY_LIMIT = 180000000, FIN_THRESHOLD = 10000000;
+var PROPERTY_GRADES = [
+  [450,22],[900,44],[1350,66],[1800,97],[2250,122],[2700,146],[3150,171],[3600,195],[4050,219],[4500,244],
+  [5020,268],[5590,294],[6220,320],[6930,344],[7710,365],[8590,386],[9570,412],[10700,439],[11900,465],[13300,490],
+  [14800,516],[16400,535],[18300,559],[20400,586],[22700,611],[25300,637],[28100,659],[31300,681],[34900,706],[38800,731],
+  [43200,757],[48100,785],[53600,812],[59700,841],[66500,881],[74000,921],[82400,961],[91800,1001],[103000,1041],[114000,1091],
+  [127000,1141],[142000,1191],[158000,1241],[176000,1291],[196000,1341],[218000,1391],[242000,1451],[270000,1511],[300000,1571],[330000,1641],
+  [363000,1711],[399300,1781],[439230,1851],[483153,1921],[531468,1991],[584615,2061],[643077,2131],[707385,2201],[778124,2271]
+];
+var PROPERTY_LAST_POINTS = 2341;
+
+function propertyPoints(netProperty){
+  if (netProperty <= 0) return { grade: 0, points: 0 };
+  var man = netProperty / 10000;
+  for (var i = 0; i < PROPERTY_GRADES.length; i++){
+    if (man <= PROPERTY_GRADES[i][0]) return { grade: i + 1, points: PROPERTY_GRADES[i][1] };
+  }
+  return { grade: 60, points: PROPERTY_LAST_POINTS };
+}
+
+function calcHealth(o){
+  var finIncluded, finReason;
+  if (o.includeUnder10m){
+    finIncluded = true; finReason = '보수적 가정: 1,000만원 이하도 합산';
+  } else if (o.financial > FIN_THRESHOLD){
+    finIncluded = true; finReason = '금융소득 ' + fmtWon(o.financial) + ' > 1,000만원 → 전액 합산';
+  } else {
+    finIncluded = false; finReason = '금융소득 ' + fmtWon(o.financial) + ' ≤ 1,000만원 → 합산 제외';
+  }
+  var financialCounted = finIncluded ? o.financial : 0;
+  var otherTotal = o.publicPension + o.earned + o.business + o.other;
+  var incomeTotal = otherTotal + financialCounted;
+
+  var checks = [];
+  checks.push({ name: '소득요건 (연 2,000만원 이하)', pass: incomeTotal <= DEP_INCOME_LIMIT, detail: '합산 소득 ' + fmtWon(incomeTotal) });
+
+  var businessOk, businessDetail;
+  if (o.rental){ businessOk = false; businessDetail = '주택임대소득 있음 → 사업소득 요건 미충족'; }
+  else if (o.business <= 0){ businessOk = true; businessDetail = '사업소득 없음'; }
+  else if (o.registered){ businessOk = false; businessDetail = '사업자등록자 + 사업소득 있음 → 요건 미충족'; }
+  else if (o.business <= 5000000){ businessOk = true; businessDetail = '사업자 미등록 + 사업소득 500만원 이하 → 충족'; }
+  else { businessOk = false; businessDetail = '사업자 미등록 + 사업소득 ' + fmtWon(o.business) + ' > 500만원 → 미충족'; }
+  checks.push({ name: '사업소득 요건', pass: businessOk, detail: businessDetail });
+
+  var prop = o.property;
+  var propertyOk, propertyDetail, incomeThreshold;
+  if (o.relation === 'sibling'){
+    propertyOk = prop <= SIBLING_PROPERTY_LIMIT;
+    propertyDetail = '형제자매 재산세 과세표준 ' + fmtWon(prop) + (propertyOk ? ' ≤ ' : ' > ') + '1.8억원';
+    incomeThreshold = DEP_INCOME_LIMIT;
+  } else if (prop <= PROP_BASE_LIMIT){
+    propertyOk = true; incomeThreshold = DEP_INCOME_LIMIT;
+    propertyDetail = '재산세 과세표준 ' + fmtWon(prop) + ' ≤ 5.4억원';
+  } else if (prop <= PROP_BASE_LIMIT_HIGH){
+    incomeThreshold = DEP_INCOME_LIMIT_HIGH;
+    propertyOk = incomeTotal <= DEP_INCOME_LIMIT_HIGH;
+    propertyDetail = '재산세 과세표준 ' + fmtWon(prop) + ' (5.4억 초과~9억 이하) → 소득 1,000만원 이하 필요 (현재 ' + fmtWon(incomeTotal) + ')';
+  } else {
+    propertyOk = false; incomeThreshold = DEP_INCOME_LIMIT_HIGH;
+    propertyDetail = '재산세 과세표준 ' + fmtWon(prop) + ' > 9억원 → 재산요건 미충족';
+  }
+  checks.push({ name: '재산요건', pass: propertyOk, detail: propertyDetail });
+
+  if (o.relation !== 'sibling' && prop > PROP_BASE_LIMIT && prop <= PROP_BASE_LIMIT_HIGH){
+    checks.push({ name: '고재산 구간 소득요건 (연 1,000만원 이하)', pass: incomeTotal <= DEP_INCOME_LIMIT_HIGH, detail: '합산 소득 ' + fmtWon(incomeTotal) });
+  }
+  var eligible = true;
+  for (var i = 0; i < checks.length; i++) if (!checks[i].pass) eligible = false;
+
+  var maxFinancial;
+  if ((o.relation === 'sibling' && prop > SIBLING_PROPERTY_LIMIT) || (prop > PROP_BASE_LIMIT_HIGH && o.relation !== 'sibling')){
+    maxFinancial = null;
+  } else {
+    var T = incomeThreshold;
+    if (otherTotal > T) maxFinancial = 0;
+    else {
+      var room = T - otherTotal;
+      maxFinancial = room >= FIN_THRESHOLD ? room : FIN_THRESHOLD;
+    }
+  }
+
+  var assessed = o.publicPension * 0.5 + o.earned * 0.5 + o.business + o.other + financialCounted;
+  var incomeMonthly = assessed / 12;
+  var incomePremium, incomePremiumNote;
+  if (incomeMonthly <= INCOME_FLOOR_MONTHLY){
+    incomePremium = REGIONAL_MIN;
+    incomePremiumNote = '소득월액 28만원 이하 → 하한보험료 20,160원 적용';
+  } else {
+    incomePremium = incomeMonthly * HEALTH_RATE;
+    incomePremiumNote = '소득월액 × 7.19%';
+  }
+  var netProperty = Math.max(0, prop - PROPERTY_DEDUCTION);
+  var pp = propertyPoints(netProperty);
+  var propertyPremium = pp.points * POINT_VALUE;
+  var healthPremium = incomePremium + propertyPremium;
+  if (healthPremium < REGIONAL_MIN) healthPremium = REGIONAL_MIN;
+  if (healthPremium > REGIONAL_MAX) healthPremium = REGIONAL_MAX;
+  var ltcPremium = healthPremium * LTC_RATE / HEALTH_RATE;
+  var totalMonth = healthPremium + ltcPremium;
+
+  return {
+    finIncluded: finIncluded, finReason: finReason, financialCounted: financialCounted,
+    incomeTotal: incomeTotal, checks: checks, eligible: eligible,
+    maxFinancial: maxFinancial, incomeThreshold: incomeThreshold,
+    rp: {
+      assessed: assessed, incomeMonthly: incomeMonthly, incomePremium: incomePremium,
+      incomePremiumNote: incomePremiumNote, prop: prop, netProperty: netProperty,
+      grade: pp.grade, points: pp.points, propertyPremium: propertyPremium,
+      healthPremium: healthPremium, ltcPremium: ltcPremium,
+      totalMonth: totalMonth, totalYear: totalMonth * 12
+    }
+  };
+}
+
+var REL_LABEL = { spouse: '배우자', parent: '직계존속(부모)', child: '직계비속(자녀)', sibling: '형제자매' };
+
+function renderHealth(){
+  var errId = 'h-error', outId = 'h-result';
+  var numIds = ['h-fin', 'h-public', 'h-earned', 'h-business', 'h-other', 'h-property'];
+  var vals = {};
+  var names = { 'h-fin': '금융소득', 'h-public': '공적연금', 'h-earned': '근로소득', 'h-business': '사업소득금액', 'h-other': '기타소득금액', 'h-property': '재산세 과세표준 합계' };
+  for (var i = 0; i < numIds.length; i++){
+    var v = readMoney(numIds[i], 0);
+    if (!isFinite(v)) return showError(errId, outId, names[numIds[i]] + '을(를) 숫자로 입력하세요. (예: 1200만원, 4억, 0)');
+    if (v < 0) return showError(errId, outId, names[numIds[i]] + '은(는) 0 이상이어야 합니다.');
+    vals[numIds[i]] = v;
+  }
+  clearError(errId);
+
+  var res = calcHealth({
+    financial: vals['h-fin'], publicPension: vals['h-public'], earned: vals['h-earned'],
+    business: vals['h-business'], other: vals['h-other'], property: vals['h-property'],
+    relation: $('h-relation').value,
+    registered: $('h-registered').checked,
+    rental: $('h-rental').checked,
+    includeUnder10m: $('h-include-fun').checked
+  });
+  var rp = res.rp;
+  var html = '';
+
+  html += '<div class="verdict ' + (res.eligible ? 'ok' : 'bad') + '">' + (res.eligible ? '✓ 피부양자 요건 충족(유지 가능)' : '! 피부양자 요건 미충족(지역가입자 전환 예상)') + '</div>';
+  html += '<p class="lead" style="margin-top:10px">관계: ' + REL_LABEL[$('h-relation').value] + ' · 금융소득 처리: ' + esc(res.finReason) + '</p>';
+
+  var checkRows = [];
+  for (var c = 0; c < res.checks.length; c++){
+    var ck = res.checks[c];
+    checkRows.push([
+      ck.name,
+      { html: ck.pass ? '<span class="badge ok">충족</span>' : '<span class="badge bad">미충족</span>', cls: '' },
+      ck.detail
+    ]);
+  }
+  html += sec('피부양자 요건 체크', table(['요건', '판정', '내용'], checkRows));
+
+  if (res.maxFinancial === null){
+    html += sec('추가로 받을 수 있는 금융소득 한도',
+      '<p class="lead" style="margin:0">재산요건 때문에 소득과 무관하게 피부양자 유지가 어렵습니다.</p>');
+  } else {
+    html += sec('추가로 받을 수 있는 금융소득 한도', kpis([
+      { label: '피부양자 유지 가능 금융소득 한도', value: fmtWon(res.maxFinancial), sub: '현재 다른 소득 기준 · 1,000만원 이하 미합산, 초과 시 전액 합산 반영' }
+    ], 'k2'));
+  }
+
+  var premRows = [
+    ['① 연간 평가소득', fmtNum(rp.assessed) + '원', '연금·근로 50% + 사업·기타·금융 100%'],
+    ['② 소득월액 (① ÷ 12)', fmtNum(rp.incomeMonthly) + '원', ''],
+    ['③ 소득보험료', fmtNum(rp.incomePremium) + '원', rp.incomePremiumNote],
+    ['④ 재산 과세표준', fmtNum(rp.prop) + '원', '− 1억원 공제 = ' + fmtNum(rp.netProperty) + '원'],
+    ['⑤ 재산등급·점수', rp.grade + '등급 / ' + rp.points + '점', '점수 × 211.5원'],
+    ['⑥ 재산보험료', fmtNum(rp.propertyPremium) + '원', '⑤ × 211.5원'],
+    ['⑦ 건강보험료 (③+⑥)', fmtNum(rp.healthPremium) + '원', '하한 20,160원 / 상한 4,591,740원 적용'],
+    ['⑧ 장기요양보험료', fmtNum(rp.ltcPremium) + '원', '⑦ × 0.9448% ÷ 7.19%'],
+    ['⑨ 월 합계 (⑦+⑧)', fmtNum(rp.totalMonth) + '원', ''],
+    ['⑩ 연간 합계 (⑨ × 12)', fmtNum(rp.totalYear) + '원', '약 ' + fmtEok(rp.totalYear)]
+  ];
+  var premHtml = kpis([
+    { label: '지역가입자 전환 시 예상 월 건보료', value: fmtWon(rp.totalMonth), sub: '건강보험료 ' + fmtWon(rp.healthPremium) + ' + 장기요양보험료 ' + fmtWon(rp.ltcPremium), tone: res.eligible ? '' : 'bad' },
+    { label: '연간 부담 (월 × 12)', value: fmtEok(rp.totalYear), sub: fmtWon(rp.totalYear) }
+  ], 'k2')
+  + '<h4>산출 내역</h4>'
+  + table(['구분', '금액', '산식·비고'], premRows)
+  + '<p class="lead" style="margin:10px 0 0">' + (res.eligible
+      ? '피부양자 자격을 유지하면 월 건보료는 0원(직장가입자 보험료에 포함)입니다. 위 금액은 자격을 잃었을 때를 가정한 참고용 추정치입니다.'
+      : '피부양자에서 탈락하면 위 금액이 매달 본인 부담으로 부과될 수 있습니다.') + '</p>';
+  html += sec('지역가입자 전환 시 예상 월 건보료 (간이)', premHtml);
+
+  $(outId).innerHTML = html;
+}
+
+/* =====================================================================
+   2-2. 연금계좌 세액공제
+   ===================================================================== */
+var PENSION_SUB_LIMIT = 6000000, PENSION_TOTAL_LIMIT = 9000000, PENSION_PAID_LIMIT = 18000000;
+var ISA_TRANSFER_RATE = 0.10, ISA_TRANSFER_CAP = 3000000;
+var SALARY_THRESHOLD_LOW = 55000000, TOTAL_INCOME_THRESHOLD_LOW = 45000000;
+
+function calcPension(o){
+  var isSalary = o.basis === 'salary';
+  var threshold = isSalary ? SALARY_THRESHOLD_LOW : TOTAL_INCOME_THRESHOLD_LOW;
+  var basisLabel = isSalary ? '총급여' : '종합소득금액';
+  var low = o.income <= threshold;
+  var rate = low ? 0.165 : 0.132;
+  var rateIncome = low ? 0.15 : 0.12;
+  var rateLocal = low ? 0.015 : 0.012;
+
+  var pensionEligible = Math.min(o.pension, PENSION_SUB_LIMIT);
+  var baseEligible = Math.min(pensionEligible + o.irp, PENSION_TOTAL_LIMIT);
+  var totalPaid = o.pension + o.irp;
+  var baseExcluded = Math.max(0, totalPaid - baseEligible);
+  if (o.pension > PENSION_SUB_LIMIT && o.irp === 0) baseExcluded = Math.max(0, o.pension - PENSION_SUB_LIMIT);
+  var isaExtra = o.isa > 0 ? Math.min(o.isa * ISA_TRANSFER_RATE, ISA_TRANSFER_CAP) : 0;
+  var eligibleTotal = baseEligible + isaExtra;
+  return {
+    basisLabel: basisLabel, threshold: threshold, low: low,
+    ratePct: rate * 100, rateIncomePct: rateIncome * 100, rateLocalPct: rateLocal * 100,
+    pension: o.pension, irp: o.irp, isa: o.isa,
+    pensionEligible: pensionEligible,
+    irpEligible: Math.max(0, baseEligible - pensionEligible),
+    baseEligible: baseEligible, baseExcluded: baseExcluded, isaExtra: isaExtra,
+    eligibleTotal: eligibleTotal,
+    creditTotal: eligibleTotal * rate,
+    creditIncome: eligibleTotal * rateIncome,
+    creditLocal: eligibleTotal * rateLocal,
+    maxBaseCredit: PENSION_TOTAL_LIMIT * rate,
+    maxTotalCredit: (PENSION_TOTAL_LIMIT + ISA_TRANSFER_CAP) * rate,
+    monthlyToFillBase: PENSION_TOTAL_LIMIT / 12,
+    paidRemaining: Math.max(0, PENSION_PAID_LIMIT - totalPaid)
+  };
+}
+
+function renderPension(){
+  var errId = 'p-error', outId = 'p-result';
+  var income = readMoney('p-income', NaN);
+  var pension = readMoney('p-pension', 0);
+  var irp = readMoney('p-irp', 0);
+  var isa = readMoney('p-isa', 0);
+  if (!isFinite(income)) return showError(errId, outId, '소득금액을 숫자로 입력하세요. (예: 5000만원)');
+  if (!isFinite(pension) || !isFinite(irp) || !isFinite(isa)) return showError(errId, outId, '납입액을 숫자로 입력하세요. (예: 600만원, 0)');
+  if (income < 0 || pension < 0 || irp < 0 || isa < 0) return showError(errId, outId, '금액은 0 이상이어야 합니다.');
+  clearError(errId);
+
+  var res = calcPension({ basis: $('p-basis').value, income: income, pension: pension, irp: irp, isa: isa });
+  var html = '';
+  html += '<p class="lead">' + res.basisLabel + ' ' + fmtWon(income) + ' → ' + fmtEok(res.threshold) + ' 이하 ' + (res.low ? '적용' : '초과') + ' → 공제율 <b>' + fmtNum(res.ratePct, 1) + '%</b> (지방소득세 포함)</p>';
+  html += kpis([
+    { label: '공제율', value: fmtNum(res.ratePct, 1) + '%', sub: '소득세 ' + fmtNum(res.rateIncomePct, 0) + '% + 지방소득세 ' + fmtNum(res.rateLocalPct, 1) + '%' },
+    { label: '합계 세액공제', value: fmtWon(res.creditTotal), sub: '공제 대상 ' + fmtWon(res.eligibleTotal) + ' × ' + fmtNum(res.ratePct, 1) + '%' },
+    { label: '한도 적용 후 제외 납입액', value: fmtWon(res.baseExcluded), sub: '과세이연 혜택은 유지' },
+    { label: '최대 세액공제', value: fmtWon(res.maxBaseCredit), sub: 'ISA 전환 300만원 포함 시 ' + fmtWon(res.maxTotalCredit) }
+  ]);
+  html += sec('납입액과 세액공제 대상 금액', table(['구분', '납입액(원)', '공제 대상 인정액(원)', '비고'], [
+    ['연금저축', fmtNum(res.pension), fmtNum(res.pensionEligible), '단독 한도 600만원'],
+    ['IRP·DC(퇴직연금)', fmtNum(res.irp), fmtNum(res.irpEligible), '연금저축과 합산 900만원 한도'],
+    ['ISA 만기 전환 추가', fmtNum(res.isa), fmtNum(res.isaExtra), '전환금액의 10%, 최대 300만원']
+  ]));
+  html += sec('세액공제 효과', table(['구분', '금액', '산식'], [
+    ['공제 대상 합계', fmtWon(res.eligibleTotal), '기본 ' + fmtWon(res.baseEligible) + ' + ISA 전환 ' + fmtWon(res.isaExtra)],
+    ['소득세 공제 (' + fmtNum(res.rateIncomePct, 0) + '%)', fmtWon(res.creditIncome), ''],
+    ['지방소득세 공제 (' + fmtNum(res.rateLocalPct, 1) + '%)', fmtWon(res.creditLocal), ''],
+    ['합계 세액공제', fmtWon(res.creditTotal), '= 공제 대상 × ' + fmtNum(res.ratePct, 1) + '%']
+  ]) + '<h4>참고</h4>' + sumList([
+    '기본 한도(900만원)를 채우려면 월 ' + fmtWon(res.monthlyToFillBase) + '씩 납입',
+    '최대 세액공제: 기본 900만원 기준 ' + fmtWon(res.maxBaseCredit) + ' / ISA 전환 300만원 포함 시 ' + fmtWon(res.maxTotalCredit),
+    '연금계좌 연간 납입 한도 1,800만원(ISA 전환금 별도)까지 남은 여력: ' + fmtWon(res.paidRemaining)
+  ]));
+  $(outId).innerHTML = html;
+}
+
+/* =====================================================================
+   3-1. 스트레스 DSR
+   ===================================================================== */
+var METRO_STRESS_RATE = 0.0300, LOCAL_STRESS_RATE = 0.0150, LOCAL_APPLY_RATIO = 0.50;
+var METRO_TYPE_RATIOS = {
+  mixed: [[0.30, 0.80], [0.50, 0.60], [0.70, 0.40], [Infinity, 0]],
+  periodic: [[0.30, 0.40], [0.50, 0.30], [0.70, 0.20], [Infinity, 0]]
+};
+var LOCAL_TYPE_RATIOS = {
+  mixed: [[0.30, 0.60], [0.50, 0.40], [0.70, 0.20], [Infinity, 0]],
+  periodic: [[0.30, 0.30], [0.50, 0.20], [0.70, 0.10], [Infinity, 0]]
+};
+var REGION_LABEL = { none: '스트레스 미적용', metro: '수도권·규제지역', local: '지방(비규제)' };
+var TYPE_LABEL = { variable: '변동형', mixed: '혼합형', periodic: '주기형', fixed: '만기 고정' };
+
+function annuityPayment(principal, annualRate, years){
+  var n = years * 12;
+  if (n <= 0) return 0;
+  var r = annualRate / 12;
+  if (r === 0) return principal / n;
+  return principal * r / (1 - Math.pow(1 + r, -n));
+}
+function maxLoanFromPayment(monthlyPayment, annualRate, years){
+  var n = years * 12;
+  if (monthlyPayment <= 0 || n <= 0) return 0;
+  var r = annualRate / 12;
+  if (r === 0) return monthlyPayment * n;
+  return monthlyPayment * (1 - Math.pow(1 + r, -n)) / r;
+}
+function stressAddon(region, rateType, fixedYears, maturity, override){
+  if (override !== null && override !== undefined) return override;
+  if (region === 'none' || rateType === 'fixed') return 0;
+  if (rateType === 'variable') return region === 'metro' ? METRO_STRESS_RATE : LOCAL_STRESS_RATE * LOCAL_APPLY_RATIO;
+  if (maturity <= 0) return 0;
+  var share = fixedYears / maturity;
+  var tab = region === 'metro' ? METRO_TYPE_RATIOS : LOCAL_TYPE_RATIOS;
+  var rows = tab[rateType];
+  var factor = 0;
+  for (var i = 0; i < rows.length; i++){
+    if (share < rows[i][0]){ factor = rows[i][1]; break; }
+  }
+  if (region === 'metro') return METRO_STRESS_RATE * factor;
+  return LOCAL_STRESS_RATE * LOCAL_APPLY_RATIO * factor;
+}
+function dsrScenario(income, rate, years, limit, existingAnnual, addon, loanAmount){
+  var appliedRate = rate + addon;
+  var annualLimit = income * limit;
+  var annualAvailable = Math.max(0, annualLimit - existingAnnual);
+  var monthlyAvailable = annualAvailable / 12;
+  var maxLoan = maxLoanFromPayment(monthlyAvailable, appliedRate, years);
+  var monthlyRepayActual = annuityPayment(maxLoan, rate, years);
+  var annualRepayActual = monthlyRepayActual * 12;
+  var dsrActual = income > 0 ? (annualRepayActual + existingAnnual) / income : 0;
+  var monthlyRepayStress = annuityPayment(maxLoan, appliedRate, years);
+  var dsrStress = income > 0 ? (monthlyRepayStress * 12 + existingAnnual) / income : 0;
+  var totalInterest = monthlyRepayActual * years * 12 - maxLoan;
+  var res = {
+    addonPct: addon * 100, appliedRatePct: appliedRate * 100,
+    annualLimit: annualLimit, annualAvailable: annualAvailable, monthlyAvailable: monthlyAvailable,
+    maxLoan: maxLoan, monthlyRepaymentActual: monthlyRepayActual, annualRepaymentActual: annualRepayActual,
+    dsrActual: dsrActual, dsrStress: dsrStress, totalInterest: totalInterest, limit: limit
+  };
+  if (loanAmount !== null && loanAmount !== undefined){
+    var mActual = annuityPayment(loanAmount, rate, years);
+    var mStress = annuityPayment(loanAmount, appliedRate, years);
+    var dsrA = income > 0 ? (mActual * 12 + existingAnnual) / income : 0;
+    var dsrS = income > 0 ? (mStress * 12 + existingAnnual) / income : 0;
+    res.loanCheck = {
+      loanAmount: loanAmount, monthlyActual: mActual, annualActual: mActual * 12, dsrActual: dsrA,
+      monthlyStress: mStress, annualStress: mStress * 12, dsrStress: dsrS,
+      pass: dsrS <= limit, totalInterest: mActual * years * 12 - loanAmount
+    };
+  }
+  return res;
+}
+
+function renderDSR(){
+  var errId = 'd-error', outId = 'd-result';
+  var income = readMoney('d-income', NaN);
+  var ratePct = readNum('d-rate', NaN);
+  var years = parseInt($('d-years').value, 10);
+  var limitPct = readNum('d-limit', 40);
+  var existing = readMoney('d-existing', 0);
+  var loan = readMoney('d-loan', null);
+  var fixedYears = parseInt($('d-fixed').value, 10);
+  var overridePct = readOptNum('d-stress');
+  var region = $('d-region').value;
+  var rateType = $('d-type').value;
+
+  if (!isFinite(income) || income <= 0) return showError(errId, outId, '연소득을 0보다 큰 숫자로 입력하세요. (예: 6000만원)');
+  if (!isFinite(ratePct) || ratePct < 0) return showError(errId, outId, '약정 대출금리를 0 이상의 숫자로 입력하세요. (예: 4.5)');
+  if (!isFinite(years) || years < 1 || years > 60) return showError(errId, outId, '만기는 1~60년 사이 정수로 입력하세요.');
+  if (!isFinite(limitPct) || limitPct <= 0 || limitPct > 100) return showError(errId, outId, 'DSR 한도는 0 초과~100% 범위로 입력하세요. (은행 40)');
+  if (!isFinite(existing) || existing < 0) return showError(errId, outId, '기존 대출 연간 원리금은 0 이상의 숫자로 입력하세요.');
+  if (loan !== null && (!isFinite(loan) || loan < 0)) return showError(errId, outId, '대출금액은 0 이상의 숫자로 입력하세요. (예: 3억)');
+  if (!isFinite(fixedYears) || fixedYears < 0) return showError(errId, outId, '고정기간·변동주기는 0 이상의 정수로 입력하세요.');
+  if (overridePct !== null && !isFinite(overridePct)) return showError(errId, outId, '스트레스 가산금리를 숫자로 입력하세요. (예: 1.8)');
+  clearError(errId);
+
+  var rate = ratePct / 100, limit = limitPct / 100;
+  var override = overridePct === null ? null : overridePct / 100;
+  var addon = stressAddon(region, rateType, fixedYears, years, override);
+  var base = dsrScenario(income, rate, years, limit, existing, addon, loan !== null && loan > 0 ? loan : null);
+
+  var html = '';
+  var headline;
+  if (override !== null){
+    headline = '스트레스 금리: 직접 지정 +' + fmtNum(addon * 100, 2) + '%p → 심사금리 ' + fmtNum((rate + addon) * 100, 2) + '%';
+  } else {
+    headline = '스트레스 금리: ' + REGION_LABEL[region] + ' · ' + TYPE_LABEL[rateType]
+      + ((rateType === 'mixed' || rateType === 'periodic') ? ' (고정 ' + fixedYears + '년)' : '')
+      + ' → +' + fmtNum(addon * 100, 2) + '%p → 심사금리 ' + fmtNum((rate + addon) * 100, 2) + '%';
+  }
+  html += '<p class="lead">' + esc(headline) + '</p>';
+  html += kpis([
+    { label: '최대 대출 가능 금액', value: fmtEok(base.maxLoan), sub: fmtWon(base.maxLoan) },
+    { label: '월 상환 여력', value: fmtWon(base.monthlyAvailable), sub: '연 한도 ' + fmtWon(base.annualLimit) + ' − 기존 ' + fmtWon(existing) },
+    { label: '심사 적용금리', value: fmtNum(base.appliedRatePct, 2) + '%', sub: '약정 ' + fmtNum(ratePct, 2) + '% + ' + fmtNum(addon * 100, 2) + '%p' },
+    { label: '실제 DSR (약정금리 기준)', value: pct(base.dsrActual * 100), sub: '한도 ' + fmtNum(limitPct, 1) + '% 이내' }
+  ]);
+
+  html += sec('최대 대출 가능 금액 (DSR 기준)', table(['구분', '금액·비율', '비고'], [
+    ['연간 원리금 상환 한도 (소득 × DSR)', fmtNum(base.annualLimit) + '원', fmtEok(base.annualLimit)],
+    ['기존 대출 연 원리금', fmtNum(existing) + '원', ''],
+    ['신규 대출 연 상환 여력', fmtNum(base.annualAvailable) + '원', ''],
+    ['월 상환 여력', fmtNum(base.monthlyAvailable) + '원', ''],
+    ['심사 적용금리 (약정 + 스트레스)', fmtNum(base.appliedRatePct, 2) + '%', '약정 ' + fmtNum(ratePct, 2) + '% + ' + fmtNum(addon * 100, 2) + '%p'],
+    ['최대 대출 가능 금액', fmtNum(base.maxLoan) + '원', '약 ' + fmtEok(base.maxLoan)],
+    ['해당 대출의 실제 월 원리금 (약정금리)', fmtNum(base.monthlyRepaymentActual) + '원', '원리금균등'],
+    ['실제 DSR (약정금리 기준)', pct(base.dsrActual * 100), '한도 ' + fmtNum(limitPct, 1) + '% 이내'],
+    ['심사 DSR (스트레스 금리 기준)', pct(base.dsrStress * 100), '한도에 딱 맞게 산출'],
+    ['만기까지 총 이자 (약정금리)', fmtNum(base.totalInterest) + '원', '약 ' + fmtEok(base.totalInterest)]
+  ]));
+
+  if (base.loanCheck){
+    var lc = base.loanCheck;
+    var lRows = [
+      ['약정금리 기준', fmtNum(ratePct, 2) + '%', fmtNum(lc.monthlyActual) + '원', fmtNum(lc.annualActual) + '원', pct(lc.dsrActual * 100), '-'],
+      ['스트레스 심사금리 기준', fmtNum((rate + addon) * 100, 2) + '%', fmtNum(lc.monthlyStress) + '원', fmtNum(lc.annualStress) + '원', pct(lc.dsrStress * 100),
+        { html: lc.pass ? '<span class="badge ok">한도 이내(가능)</span>' : '<span class="badge bad">한도 초과(불가)</span>', cls: '' }]
+    ];
+    var lHtml = table(['구분', '적용금리', '월 원리금', '연 원리금', 'DSR', '판정'], lRows)
+      + '<p class="lead" style="margin:10px 0 0">만기까지 총 이자(약정금리): ' + fmtWon(lc.totalInterest) + '</p>';
+    if (!lc.pass){
+      lHtml += '<p class="lead" style="margin:6px 0 0">한도 내로 들이려면 약 <b>' + fmtEok(loan - base.maxLoan) + '</b> 줄이거나 만기 연장·고정금리 유형 변경을 검토해야 합니다.</p>';
+    }
+    html += sec('입력한 대출금 ' + fmtWon(loan) + ' (' + fmtEok(loan) + ')의 DSR 판정', lHtml);
+  }
+
+  var scenarios = [
+    ['스트레스 미적용', 0],
+    ['지방 · 변동형', stressAddon('local', 'variable', 0, years)],
+    ['수도권 · 주기형(5년 변동)', stressAddon('metro', 'periodic', Math.min(5, years), years)],
+    ['수도권 · 혼합형(5년 고정)', stressAddon('metro', 'mixed', Math.min(5, years), years)],
+    ['수도권 · 변동형', stressAddon('metro', 'variable', 0, years)],
+    ['만기까지 고정', 0]
+  ];
+  var seen = {}, cmpRows = [];
+  for (var s = 0; s < scenarios.length; s++){
+    var key = Math.round(scenarios[s][1] * 100000) / 100000;
+    if (seen[key]) continue;
+    seen[key] = true;
+    var scAddon = scenarios[s][1];
+    var sc = dsrScenario(income, rate, years, limit, existing, scAddon);
+    cmpRows.push([
+      scenarios[s][0], '+' + fmtNum(scAddon * 100, 3) + '%p', fmtNum((rate + scAddon) * 100, 3) + '%',
+      fmtNum(sc.maxLoan), pct(sc.dsrActual * 100)
+    ]);
+  }
+  html += sec('주요 시나리오별 최대 대출 한도 비교', table(['시나리오', '스트레스 가산', '심사금리', '최대 대출(원)', '실제 DSR'], cmpRows));
+
+  var levels = [50000000, 80000000, 100000000, 150000000];
+  var salRows = [];
+  for (var l = 0; l < levels.length; l++){
+    var sc2 = dsrScenario(levels[l], rate, years, limit, 0, addon);
+    salRows.push([fmtEok(levels[l]), fmtNum(sc2.maxLoan), fmtEok(sc2.maxLoan), fmtNum(sc2.monthlyRepaymentActual) + '원', pct(sc2.dsrActual * 100)]);
+  }
+  html += sec('연봉별 최대 대출 한도 (현재 조건)',
+    '<p class="lead">약정금리 ' + fmtNum(ratePct, 2) + '% · 만기 ' + years + '년 · DSR 한도 ' + fmtNum(limitPct, 1) + '% · 스트레스 +' + fmtNum(addon * 100, 2) + '%p · 기존 대출 없음 기준</p>'
+    + table(['연소득', '최대 대출(원)', '최대 대출(요약)', '월 원리금(약정금리)', '실제 DSR'], salRows));
+
+  $(outId).innerHTML = html;
+}
+
+/* =====================================================================
+   3-2. 취득세
+   ===================================================================== */
+function basicAcqRatePct(price){
+  if (price <= 600000000) return 1.0;
+  if (price <= 900000000){
+    var eok = price / 100000000;
+    var raw = eok * 2 / 3 - 3;
+    return Math.floor(raw * 10000 + 0.5 + 1e-9) / 10000;
+  }
+  return 3.0;
+}
+function acqRateAndKind(price, homesAfter, adjust, corporate, temporary2){
+  if (corporate) return { rate: 12.0, kind: 'high12', desc: '법인 주택 취득(주택 수 무관 12%)' };
+  var baseRate = basicAcqRatePct(price);
+  if (homesAfter <= 1) return { rate: baseRate, kind: 'basic', desc: '1세대 1주택 기본세율(1~3%)' };
+  if (temporary2 && homesAfter === 2) return { rate: baseRate, kind: 'basic', desc: '일시적 2주택(기한 내 종전주택 처분 시 기본세율)' };
+  if (homesAfter === 2){
+    if (adjust) return { rate: 8.0, kind: 'mid8', desc: '조정대상지역 1세대 2주택 중과 8%' };
+    return { rate: baseRate, kind: 'basic', desc: '비조정대상지역 1세대 2주택 기본세율(1~3%)' };
+  }
+  if (homesAfter === 3){
+    if (adjust) return { rate: 12.0, kind: 'high12', desc: '조정대상지역 1세대 3주택 이상 중과 12%' };
+    return { rate: 8.0, kind: 'mid8', desc: '비조정대상지역 1세대 3주택 중과 8%' };
+  }
+  return { rate: 12.0, kind: 'high12', desc: '1세대 4주택 이상 중과 12%' };
+}
+function calcAcq(price, homesAfter, adjust, corporate, temporary2, areaOver85){
+  var rk = acqRateAndKind(price, homesAfter, adjust, corporate, temporary2);
+  var rate = rk.rate, eduPct, farmPct;
+  if (rk.kind === 'basic'){ eduPct = rate * 0.10; farmPct = areaOver85 ? 0.2 : 0; }
+  else if (rk.kind === 'mid8'){ eduPct = 0.4; farmPct = areaOver85 ? 0.6 : 0; }
+  else { eduPct = 0.4; farmPct = areaOver85 ? 1.0 : 0; }
+  var acqTax = price * rate / 100;
+  var eduTax = price * eduPct / 100;
+  var farmTax = price * farmPct / 100;
+  return {
+    homesAfter: homesAfter, ratePct: rate, kind: rk.kind, desc: rk.desc,
+    eduPct: eduPct, farmPct: farmPct, acqTax: acqTax, eduTax: eduTax, farmTax: farmTax,
+    total: acqTax + eduTax + farmTax, totalPct: rate + eduPct + farmPct
+  };
+}
+
+function renderAcq(){
+  var errId = 'a-error', outId = 'a-result';
+  var price = readMoney('a-price', NaN);
+  var homes = parseInt($('a-homes').value, 10);
+  if (!isFinite(price) || price <= 0) return showError(errId, outId, '취득가액을 0보다 큰 숫자로 입력하세요. (예: 8억, 850000000)');
+  if (!isFinite(homes) || homes < 0 || homes > 20) return showError(errId, outId, '취득 전 보유 주택 수는 0~20 사이 정수로 입력하세요.');
+  clearError(errId);
+
+  var adjust = $('a-adjust').checked;
+  var corporate = $('a-corporate').checked;
+  var temp2 = $('a-temp2').checked;
+  var over85 = $('a-over85').checked;
+  var homesAfter = homes + 1;
+  var res = calcAcq(price, homesAfter, adjust, corporate, temp2, over85);
+
+  var html = '';
+  html += '<p class="lead">취득가액 ' + fmtWon(price) + ' (' + fmtEok(price) + ') · 취득 후 ' + homesAfter + '주택(보유 ' + homes + '채) · '
+    + (adjust ? '조정대상지역' : '비조정대상지역') + ' · 전용 ' + (over85 ? '85㎡ 초과(농특세 대상)' : '85㎡ 이하(농특세 비과세)')
+    + (corporate ? ' · 법인' : '') + (temp2 ? ' · 일시적 2주택' : '') + '</p>';
+  html += '<p class="lead" style="margin:-4px 0 12px">적용: <b>' + esc(res.desc) + '</b></p>';
+  html += kpis([
+    { label: '예상 취득세 합계', value: fmtEok(res.total), sub: fmtWon(res.total) },
+    { label: '총부담률', value: fmtRate(res.totalPct), sub: '취득세 ' + fmtRate(res.ratePct) + ' + 지방교육세 + 농특세' },
+    { label: '취득세', value: fmtWon(res.acqTax), sub: '세율 ' + fmtRate(res.ratePct) },
+    { label: '지방교육세 · 농특세', value: fmtWon(res.eduTax + res.farmTax), sub: '교육세 ' + fmtWon(res.eduTax) + ' / 농특세 ' + fmtWon(res.farmTax) }
+  ]);
+
+  html += sec('예상 취득세', table(['세목', '세율', '세액', '요약'], [
+    ['취득세', fmtRate(res.ratePct), fmtNum(res.acqTax) + '원', fmtEok(res.acqTax)],
+    ['지방교육세', fmtRate(res.eduPct), fmtNum(res.eduTax) + '원', fmtEok(res.eduTax)],
+    ['농어촌특별세', res.farmPct > 0 ? fmtNum(res.farmPct, 1) + '%' : '비과세', fmtNum(res.farmTax) + '원', fmtEok(res.farmTax)],
+    ['합계', fmtRate(res.totalPct), fmtNum(res.total) + '원', fmtEok(res.total)]
+  ]));
+
+  var specs = [
+    ['1주택 (무주택→1주택)', 1, false, false],
+    ['2주택 · 비조정', 2, false, false],
+    ['2주택 · 조정대상', 2, true, false],
+    ['3주택 · 비조정', 3, false, false],
+    ['3주택 · 조정대상', 3, true, false],
+    ['4주택 이상', 4, false, false],
+    ['법인', 1, false, true]
+  ];
+  var cRows = [];
+  for (var i = 0; i < specs.length; i++){
+    var sp = specs[i];
+    var c = calcAcq(price, sp[1], sp[2], sp[3], false, over85);
+    var isCur = false;
+    if (corporate) isCur = (sp[0] === '법인');
+    else if (homesAfter >= 4) isCur = (sp[0] === '4주택 이상');
+    else if (homesAfter === 1) isCur = (sp[0].indexOf('1주택') === 0);
+    else if (homesAfter === 2) isCur = (sp[0] === (adjust ? '2주택 · 조정대상' : '2주택 · 비조정'));
+    else if (homesAfter === 3) isCur = (sp[0] === (adjust ? '3주택 · 조정대상' : '3주택 · 비조정'));
+    var label = sp[0] + (isCur ? ' ★' : '');
+    var row = [label, fmtRate(c.ratePct), fmtNum(c.acqTax), fmtNum(c.eduTax), fmtNum(c.farmTax), fmtNum(c.total), pct(c.totalPct)];
+    if (isCur) cRows.push({ __hl: true, cells: row }); else cRows.push(row);
+  }
+  html += sec('주택 수·지역별 취득세 비교 (매수가 ' + fmtEok(price) + ', 전용 ' + (over85 ? '85㎡ 초과' : '85㎡ 이하') + ')',
+    table(['구분', '취득세율', '취득세(원)', '지방교육세(원)', '농특세(원)', '총액(원)', '총부담률'], cRows)
+    + '<p class="lead" style="margin:10px 0 0">★ = 현재 입력 조건 구분 (일시적 2주택·법인은 별도 표기)</p>');
+
+  $(outId).innerHTML = html;
+}
+
+/* =====================================================================
+   4. 주식 적정주가·배당 복리
+   ===================================================================== */
+function simulateDividends(price, dps, dividendGrowth, priceGrowth, years, taxRate, sharesHeld, reinvest){
+  var shares = sharesHeld, cash = 0, cumGross = 0, cumNet = 0;
+  var initialValue = shares * price;
+  var rows = [{
+    year: 0, price: price, dps: dps,
+    currentYieldPct: price ? dps / price * 100 : 0, yocPct: price ? dps / price * 100 : 0,
+    dividendGross: 0, dividendNet: 0, cumDividendGross: 0, cumDividendNet: 0,
+    shares: shares, value: initialValue, totalAssets: initialValue, totalReturnPct: 0
+  }];
+  for (var year = 1; year <= years; year++){
+    var priceT = price * Math.pow(1 + priceGrowth, year);
+    var dpsT = dps * Math.pow(1 + dividendGrowth, year);
+    var gross = shares * dpsT;
+    var net = gross * (1 - taxRate);
+    cumGross += gross; cumNet += net;
+    if (reinvest && priceT > 0) shares += net / priceT;
+    else cash += net;
+    var value = shares * priceT;
+    var totalAssets = value + (reinvest ? 0 : cash);
+    rows.push({
+      year: year, price: priceT, dps: dpsT,
+      currentYieldPct: priceT ? dpsT / priceT * 100 : 0, yocPct: price ? dpsT / price * 100 : 0,
+      dividendGross: gross, dividendNet: net, cumDividendGross: cumGross, cumDividendNet: cumNet,
+      shares: shares, value: value, totalAssets: totalAssets,
+      totalReturnPct: initialValue > 0 ? (totalAssets - initialValue) / initialValue * 100 : 0
+    });
+  }
+  var final = rows[rows.length - 1];
+  var cagr = 0;
+  if (initialValue > 0 && years > 0 && final.totalAssets > 0){
+    cagr = (Math.pow(final.totalAssets / initialValue, 1 / years) - 1) * 100;
+  }
+  var f = {};
+  for (var k in final) if (Object.prototype.hasOwnProperty.call(final, k)) f[k] = final[k];
+  f.cash = cash; f.initialValue = initialValue; f.cagrPct = cagr;
+  return { rows: rows, final: f };
+}
+
+function calcStockValuation(o){
+  var notes = [];
+  var eps = o.eps, bps = o.bps, roe = o.roe;
+  if (eps === null && o.netIncome !== null && o.sharesOutstanding) { eps = o.netIncome / o.sharesOutstanding; notes.push('EPS = 예상 순이익 ÷ 발행주식수로 산출'); }
+  if (eps === null && bps !== null && roe !== null) { eps = bps * roe; notes.push('EPS = BPS × ROE로 산출'); }
+  if (bps === null && eps !== null && roe !== null && roe > 0) { bps = eps / roe; notes.push('BPS = EPS ÷ ROE로 추정'); }
+  if (roe === null && eps !== null && bps !== null && bps > 0) { roe = eps / bps; notes.push('ROE = EPS ÷ BPS로 산출'); }
+
+  var per = (eps !== null && eps > 0) ? o.price / eps : null;
+  var pbr = (bps !== null && bps > 0) ? o.price / bps : null;
+  var marketCap = o.sharesOutstanding ? o.price * o.sharesOutstanding : null;
+
+  var epsForward = null, forwardPer = null;
+  if (eps !== null && o.epsGrowth !== null){
+    epsForward = eps * (1 + o.epsGrowth);
+    if (epsForward > 0) forwardPer = o.price / epsForward;
+  }
+
+  var dps = o.dps;
+  if (dps === null && o.payoutRatio !== null && eps !== null && eps > 0){
+    dps = eps * o.payoutRatio; notes.push('DPS = EPS × 배당성향으로 산출');
+  }
+  var payoutDerived = (dps !== null && eps !== null && eps > 0) ? dps / eps : null;
+  var dividendYield = (dps !== null && o.price > 0) ? dps / o.price : null;
+
+  var margin = o.margin;
+  var methods = [];
+  if (o.targetPer !== null && eps !== null && eps > 0){
+    var base = eps * o.targetPer;
+    methods.push({ name: 'PER 방식 (현재 EPS)', basis: 'EPS ' + fmtWon(eps) + ' × 목표 PER ' + trimNum(o.targetPer) + '배', fair: base, low: base * (1 - margin), high: base * (1 + margin) });
+    if (epsForward !== null && epsForward > 0){
+      var fb = epsForward * o.targetPer;
+      methods.push({ name: 'PER 방식 (예상 EPS)', basis: '예상 EPS ' + fmtWon(epsForward) + ' × 목표 PER ' + trimNum(o.targetPer) + '배', fair: fb, low: fb * (1 - margin), high: fb * (1 + margin) });
+    }
+  }
+  if (o.targetPbr !== null && bps !== null && bps > 0){
+    var pb = bps * o.targetPbr;
+    methods.push({ name: 'PBR 방식', basis: 'BPS ' + fmtWon(bps) + ' × 목표 PBR ' + trimNum(o.targetPbr) + '배', fair: pb, low: pb * (1 - margin), high: pb * (1 + margin) });
+  }
+  if (o.requiredReturn !== null && roe !== null && bps !== null && bps > 0 && o.requiredReturn > 0){
+    var impliedPbr = roe / o.requiredReturn;
+    var rrBase = bps * impliedPbr;
+    methods.push({
+      name: 'ROE-적정PBR 방식',
+      basis: '적정 PBR ' + impliedPbr.toFixed(2) + '배 (ROE ' + (roe * 100).toFixed(2) + '% ÷ 요구수익률 ' + (o.requiredReturn * 100).toFixed(2) + '%) × BPS',
+      fair: rrBase, low: rrBase * (1 - margin), high: rrBase * (1 + margin)
+    });
+  }
+
+  var composite = null;
+  if (methods.length){
+    var low = Infinity, high = -Infinity, sum = 0;
+    for (var i = 0; i < methods.length; i++){
+      if (methods[i].low < low) low = methods[i].low;
+      if (methods[i].high > high) high = methods[i].high;
+      sum += methods[i].fair;
+    }
+    var fairAvg = sum / methods.length;
+    var position = '적정 범위 내';
+    if (o.price < low) position = '저평가 구간';
+    else if (o.price > high) position = '고평가 구간';
+    composite = {
+      low: low, high: high, fairAvg: fairAvg, position: position,
+      upsideToAvgPct: o.price ? (fairAvg / o.price - 1) * 100 : 0,
+      upsideToLowPct: o.price ? (low / o.price - 1) * 100 : 0,
+      upsideToHighPct: o.price ? (high / o.price - 1) * 100 : 0
+    };
+  }
+
+  return {
+    notes: notes, eps: eps, bps: bps, roe: roe, per: per, pbr: pbr, marketCap: marketCap,
+    epsForward: epsForward, forwardPer: forwardPer, dps: dps, dividendYield: dividendYield,
+    payoutDerived: payoutDerived, methods: methods, composite: composite
+  };
+}
+
+var stDetailMode = 'on';
+
+function renderStock(){
+  var errId = 's-error', outId = 's-result';
+  var price = readMoney('s-price', NaN);
+  if (!isFinite(price) || price <= 0) return showError(errId, outId, '현재 주가를 0보다 큰 숫자로 입력하세요. (예: 50000)');
+  var epsIn = readOptMoney('s-eps');
+  var bpsIn = readOptMoney('s-bps');
+  var roePctIn = readOptNum('s-roe');
+  var netIncome = readOptMoney('s-net-income');
+  var sharesOut = readOptMoney('s-shares-out');
+  var epsGrowthPctIn = readOptNum('s-eps-growth');
+  var targetPer = readOptNum('s-target-per');
+  var targetPbr = readOptNum('s-target-pbr');
+  var reqPctIn = readOptNum('s-req');
+  var marginPct = readNum('s-margin', 20);
+  var dpsIn = readOptMoney('s-dps');
+  var payoutPct = readOptNum('s-payout');
+  var divGrowthPct = readNum('s-div-growth', 0);
+  var priceGrowthPct = readNum('s-price-growth', 0);
+  var years = parseInt($('s-years').value, 10);
+  var sharesHeld = readMoney('s-shares', 1);
+  var taxPct = readNum('s-tax', 15.4);
+  var mode = $('s-reinvest').value;
+
+  var optChecks = [epsIn, bpsIn, roePctIn, netIncome, sharesOut, epsGrowthPctIn, targetPer, targetPbr, reqPctIn, dpsIn, payoutPct, sharesHeld];
+  for (var i = 0; i < optChecks.length; i++){
+    if (optChecks[i] !== null && !isFinite(optChecks[i])) return showError(errId, outId, '입력값 중 숫자가 아닌 값이 있습니다. 금액과 비율을 다시 확인해 주세요.');
+  }
+  if (!isFinite(marginPct) || marginPct < 0) return showError(errId, outId, '적정주가 여유율은 0 이상의 숫자로 입력하세요.');
+  if (!isFinite(divGrowthPct) || !isFinite(priceGrowthPct)) return showError(errId, outId, '배당·주가 성장률을 숫자로 입력하세요.');
+  if (!isFinite(years) || years < 1 || years > 60) return showError(errId, outId, '기간은 1~60년 사이 정수로 입력하세요.');
+  if (!isFinite(taxPct) || taxPct < 0 || taxPct > 100) return showError(errId, outId, '배당소득세율은 0~100% 범위로 입력하세요.');
+  if (sharesHeld !== null && sharesHeld <= 0) return showError(errId, outId, '보유 주식 수는 0보다 커야 합니다.');
+  clearError(errId);
+
+  var val = calcStockValuation({
+    price: price,
+    eps: epsIn, bps: bpsIn, roe: (roePctIn === null ? null : roePctIn / 100),
+    netIncome: netIncome, sharesOutstanding: sharesOut,
+    epsGrowth: (epsGrowthPctIn === null ? null : epsGrowthPctIn / 100),
+    targetPer: targetPer, targetPbr: targetPbr,
+    requiredReturn: (reqPctIn === null ? null : reqPctIn / 100),
+    margin: marginPct / 100,
+    dps: dpsIn, payoutRatio: (payoutPct === null ? null : payoutPct / 100)
+  });
+
+  var html = '';
+
+  var mRows = [['현재 주가', fmtWon(price), '']];
+  if (val.eps !== null) mRows.push(['EPS(주당순이익)', fmtWon(val.eps), '']);
+  if (val.bps !== null) mRows.push(['BPS(주당자산)', fmtWon(val.bps), '']);
+  if (val.roe !== null) mRows.push(['ROE', pct(val.roe * 100), 'EPS ÷ BPS']);
+  if (val.per !== null) mRows.push(['PER', fmtNum(val.per, 2) + '배', '주가 ÷ EPS']);
+  if (val.pbr !== null) mRows.push(['PBR', fmtNum(val.pbr, 2) + '배', '주가 ÷ BPS']);
+  if (val.marketCap !== null) mRows.push(['시가총액', fmtWon(val.marketCap), fmtEok(val.marketCap)]);
+  if (val.epsForward !== null) mRows.push(['예상 EPS', fmtWon(val.epsForward), 'EPS 성장률 ' + fmtNum(epsGrowthPctIn, 1) + '% 적용']);
+  if (val.forwardPer !== null) mRows.push(['선행 PER', fmtNum(val.forwardPer, 2) + '배', '주가 ÷ 예상 EPS']);
+  if (val.dps !== null) mRows.push(['DPS(주당배당금)', fmtWon(val.dps), '']);
+  if (val.dividendYield !== null) mRows.push(['배당수익률', pct(val.dividendYield * 100), 'DPS ÷ 현재 주가']);
+  if (val.payoutDerived !== null) mRows.push(['배당성향', fmtNum(val.payoutDerived * 100, 1) + '%', 'DPS ÷ EPS']);
+
+  html += sec('기본 지표', table(['항목', '값', '산식·비고'], mRows)
+    + (val.notes.length ? '<p class="lead" style="margin:10px 0 0">· ' + esc(val.notes.join(' / ')) + '</p>' : ''));
+
+  if (val.methods.length){
+    var vRows = [];
+    for (var v = 0; v < val.methods.length; v++){
+      var mt = val.methods[v];
+      vRows.push([
+        mt.name, mt.basis, fmtNum(mt.fair), fmtNum(mt.low) + ' ~ ' + fmtNum(mt.high),
+        signedPct((mt.fair / price - 1) * 100, 1)
+      ]);
+    }
+    var comp = val.composite;
+    var tone = comp.position === '저평가 구간' ? 'ok' : (comp.position === '고평가 구간' ? 'bad' : 'warn');
+    var vHtml = table(['방식', '근거', '적정가 기준(원)', '적정 범위(원)', '현재가 대비'], vRows)
+      + '<div class="verdict ' + tone + '" style="margin-top:12px">현재 주가 ' + fmtWon(price) + ' → ' + esc(comp.position) + '</div>'
+      + '<div style="margin-top:10px">' + sumList([
+        '종합 적정주가 범위 <b>' + fmtWon(comp.low) + ' ~ ' + fmtWon(comp.high) + '</b> (기준 평균 ' + fmtWon(comp.fairAvg) + ')',
+        '기준 평균 대비 ' + signedPct(comp.upsideToAvgPct, 1) + ' · 범위 하단까지 ' + signedPct(comp.upsideToLowPct, 1) + ' · 범위 상단까지 ' + signedPct(comp.upsideToHighPct, 1),
+        '적정주가 범위는 각 방식 기준값 ±' + fmtNum(marginPct, 0) + '%'
+      ]) + '</div>';
+    html += sec('적정주가 범위', vHtml);
+  } else {
+    html += sec('적정주가 범위', '<p class="lead" style="margin:0">목표 PER, 목표 PBR, 요구수익률 중 하나 이상을 입력하면 적정주가 범위를 계산합니다.</p>');
+  }
+
+  if (val.dps !== null){
+    var dArgs = [price, val.dps, divGrowthPct / 100, priceGrowthPct / 100, years, taxPct / 100, sharesHeld];
+    var on = simulateDividends.apply(null, dArgs.concat([true]));
+    var off = simulateDividends.apply(null, dArgs.concat([false]));
+    var dHtml = kpis([
+      { label: '최종 총자산 · 재투자 ON', value: fmtEok(on.final.totalAssets), sub: fmtWon(on.final.totalAssets) + ' · CAGR ' + pct(on.final.cagrPct) },
+      { label: '최종 총자산 · 재투자 OFF', value: fmtEok(off.final.totalAssets), sub: fmtWon(off.final.totalAssets) + ' · CAGR ' + pct(off.final.cagrPct) },
+      { label: '연간 세후 배당금 (최종 · ON)', value: fmtWon(on.final.dividendNet), sub: '세전 ' + fmtWon(on.final.dividendGross) },
+      { label: '누적 세후 배당금 (ON)', value: fmtEok(on.final.cumDividendNet), sub: 'YOC ' + pct(on.final.yocPct) }
+    ]);
+    if (mode === 'both'){
+      dHtml += '<h4>재투자 ON vs OFF 비교 (최종)</h4>' + table(['항목', '재투자 ON', '재투자 OFF', '차이(ON−OFF)'], [
+        ['최종 주식 수', fmtNum(on.final.shares, 2) + '주', fmtNum(off.final.shares, 2) + '주', fmtNum(on.final.shares - off.final.shares, 2) + '주'],
+        ['평가자산', fmtNum(on.final.value), fmtNum(off.final.value), fmtNum(on.final.value - off.final.value)],
+        ['누적 현금배당', '0', fmtNum(off.final.cash), fmtNum(-off.final.cash)],
+        ['최종 총자산', fmtNum(on.final.totalAssets), fmtNum(off.final.totalAssets), fmtNum(on.final.totalAssets - off.final.totalAssets)],
+        ['총수익률', pct(on.final.totalReturnPct), pct(off.final.totalReturnPct), signedPctPoint(on.final.totalReturnPct - off.final.totalReturnPct)],
+        ['연평균(CAGR)', pct(on.final.cagrPct), pct(off.final.cagrPct), signedPctPoint(on.final.cagrPct - off.final.cagrPct)]
+      ]);
+    }
+    var dMode = mode === 'both' ? stDetailMode : mode;
+    var sim = dMode === 'on' ? on : off;
+    var yRows = [];
+    for (var y = 0; y < sim.rows.length; y++){
+      var r = sim.rows[y];
+      yRows.push([
+        r.year + '년차', fmtNum(r.price), fmtNum(r.dps), pct(r.currentYieldPct), pct(r.yocPct),
+        fmtNum(r.dividendNet), fmtShares(r.shares), fmtNum(r.value), fmtNum(r.totalAssets), pct(r.totalReturnPct)
+      ]);
+    }
+    var segHtml = '';
+    if (mode === 'both'){
+      segHtml = '<div class="seg" role="group" aria-label="연도별 상세 재투자 모드">'
+        + '<button type="button" class="segbtn' + (dMode === 'on' ? ' active' : '') + '" data-s-detail="on">재투자 ON 상세</button>'
+        + '<button type="button" class="segbtn' + (dMode === 'off' ? ' active' : '') + '" data-s-detail="off">재투자 OFF 상세</button>'
+        + '</div>';
+    }
+    var fs = sim.final;
+    dHtml += '<h4>연도별 상세 · ' + (dMode === 'on' ? '재투자 ON' : '재투자 OFF') + '</h4>' + segHtml
+      + table(['연차', '주가(원)', '주당배당금(원)', '시가배당률', 'YOC(원가)', '세후 배당금(원)', '보유주식수', '평가자산(원)', '총자산(원)', '총수익률'], yRows)
+      + '<h4>최종 요약 · ' + (dMode === 'on' ? '재투자 ON' : '재투자 OFF') + '</h4>'
+      + sumList([
+        '최종 주가 ' + fmtWon(fs.price) + ' / 주당배당금 ' + fmtWon(fs.dps) + ' (시가배당률 ' + pct(fs.currentYieldPct) + ', 원가배당률 YOC ' + pct(fs.yocPct) + ')',
+        '연간 세전 배당금 ' + fmtWon(fs.dividendGross) + ' / 세후 ' + fmtWon(fs.dividendNet) + ' / 누적 세후 배당금 ' + fmtWon(fs.cumDividendNet),
+        '보유주식수 ' + fmtNum(fs.shares, 2) + '주 · 평가자산 ' + fmtWon(fs.value) + (dMode === 'on' ? '' : ' · 누적 현금배당 ' + fmtWon(fs.cash)),
+        '최종 총자산 ' + fmtWon(fs.totalAssets) + ' (' + fmtEok(fs.totalAssets) + ') · 총수익률 ' + pct(fs.totalReturnPct) + ' · 연평균(CAGR) ' + pct(fs.cagrPct)
+      ]);
+    html += sec('배당 성장·재투자 시뮬레이션 (DPS ' + fmtWon(val.dps) + ' · 배당성장 ' + fmtNum(divGrowthPct, 1) + '% · 주가성장 ' + fmtNum(priceGrowthPct, 1) + '% · ' + years + '년 · 세율 ' + fmtNum(taxPct, 1) + '%)', dHtml);
+  } else {
+    html += sec('배당 성장·재투자 시뮬레이션', '<p class="lead" style="margin:0">DPS(주당 연간 배당금) 또는 배당성향을 입력하면 배당 복리 시뮬레이션을 계산합니다.</p>');
+  }
+
+  var out = $(outId);
+  out.innerHTML = html;
+  var btns = out.querySelectorAll('[data-s-detail]');
+  for (var b = 0; b < btns.length; b++){
+    btns[b].addEventListener('click', function(){
+      stDetailMode = this.getAttribute('data-s-detail');
+      renderStock();
+    });
+  }
+}
+
+/* =====================================================================
+   탭·서브탭·프리셋·URL 파라미터
+   ===================================================================== */
+var TABS = ['covered-call', 'health', 'dsr', 'stock'];
+
+function setTab(name, updateUrl){
+  if (TABS.indexOf(name) < 0) name = 'covered-call';
+  for (var i = 0; i < TABS.length; i++){
+    var t = TABS[i];
+    var btn = $('tab-' + t), panel = $('panel-' + t);
+    var on = (t === name);
+    btn.setAttribute('aria-selected', on ? 'true' : 'false');
+    btn.tabIndex = on ? 0 : -1;
+    panel.hidden = !on;
+  }
+  if (updateUrl !== false && window.history && history.replaceState){
+    try { history.replaceState(null, '', '?tab=' + name); } catch (e) {}
+  }
+}
+
+function setSubtab(panelId){
+  var btns = document.querySelectorAll('.subtab');
+  for (var i = 0; i < btns.length; i++){
+    var id = btns[i].getAttribute('data-subtab');
+    var on = (id === panelId);
+    btns[i].setAttribute('aria-selected', on ? 'true' : 'false');
+    var p = $(id);
+    if (p) p.hidden = !on;
+  }
+}
+
+function resetCC(){
+  $('cc-initial').value = '1,000만원'; $('cc-monthly').value = '0';
+  $('cc-growth').value = '0'; $('cc-yield').value = '8';
+  $('cc-years').value = '10'; $('cc-tax').value = '15.4'; $('cc-reinvest').value = 'both';
+}
+function resetHealth(){
+  $('h-relation').value = 'spouse';
+  $('h-fin').value = '0'; $('h-public').value = '0'; $('h-earned').value = '0';
+  $('h-business').value = '0'; $('h-other').value = '0'; $('h-property').value = '0';
+  $('h-registered').checked = false; $('h-rental').checked = false; $('h-include-fun').checked = false;
+}
+function resetPension(){
+  $('p-basis').value = 'salary'; $('p-income').value = '5,000만원';
+  $('p-pension').value = '600만원'; $('p-irp').value = '300만원'; $('p-isa').value = '0';
+}
+function resetDSR(){
+  $('d-income').value = '6,000만원'; $('d-rate').value = '4.5'; $('d-years').value = '30';
+  $('d-limit').value = '40'; $('d-existing').value = '0'; $('d-loan').value = '';
+  $('d-region').value = 'none'; $('d-type').value = 'variable'; $('d-fixed').value = '5'; $('d-stress').value = '';
+}
+function resetAcq(){
+  $('a-price').value = '8억'; $('a-homes').value = '0';
+  $('a-adjust').checked = false; $('a-corporate').checked = false; $('a-temp2').checked = false; $('a-over85').checked = false;
+}
+function resetStock(){
+  $('s-price').value = '50000'; $('s-eps').value = '4000'; $('s-bps').value = '30000'; $('s-roe').value = '';
+  $('s-net-income').value = ''; $('s-shares-out').value = ''; $('s-eps-growth').value = '';
+  $('s-target-per').value = '12'; $('s-target-pbr').value = '1.5'; $('s-req').value = '8'; $('s-margin').value = '20';
+  $('s-dps').value = '1200'; $('s-payout').value = ''; $('s-div-growth').value = '5'; $('s-price-growth').value = '3';
+  $('s-years').value = '10'; $('s-shares').value = '100'; $('s-tax').value = '15.4'; $('s-reinvest').value = 'both';
+}
+
+function qsel(q, key, id){
+  if (!q.has(key)) return;
+  var el = $(id); if (!el) return;
+  var v = q.get(key);
+  for (var i = 0; i < el.options.length; i++){
+    if (el.options[i].value === v){ el.value = v; return; }
+  }
+}
+function qval(q, key, id){
+  if (q.has(key)){ var el = $(id); if (el) el.value = q.get(key); }
+}
+function qchk(q, key, id){
+  if (q.has(key)){ var el = $(id); if (el){ var v = q.get(key); el.checked = (v === '1' || v === 'true' || v === 'on'); } }
+}
+
+function applyQuery(tab, q){
+  if (tab === 'covered-call'){
+    qval(q, 'initial', 'cc-initial'); qval(q, 'monthly', 'cc-monthly');
+    qval(q, 'growth', 'cc-growth'); qval(q, 'yield', 'cc-yield');
+    qval(q, 'years', 'cc-years'); qval(q, 'tax', 'cc-tax');
+    qsel(q, 'reinvest', 'cc-reinvest');
+  } else if (tab === 'health'){
+    if (q.get('sub') === 'pension'){ setSubtab('pension-panel'); }
+    qsel(q, 'relation', 'h-relation');
+    qval(q, 'fin', 'h-fin'); qval(q, 'publicPension', 'h-public'); qval(q, 'earned', 'h-earned');
+    qval(q, 'business', 'h-business'); qval(q, 'other', 'h-other'); qval(q, 'property', 'h-property');
+    qchk(q, 'registered', 'h-registered'); qchk(q, 'rental', 'h-rental'); qchk(q, 'includeUnder10m', 'h-include-fun');
+    qsel(q, 'basis', 'p-basis');
+    qval(q, 'income', 'p-income'); qval(q, 'pension', 'p-pension'); qval(q, 'irp', 'p-irp'); qval(q, 'isa', 'p-isa');
+  } else if (tab === 'dsr'){
+    if (q.get('sub') === 'acq'){ setSubtab('acq-panel'); }
+    qval(q, 'income', 'd-income'); qval(q, 'rate', 'd-rate'); qval(q, 'years', 'd-years');
+    qval(q, 'limit', 'd-limit'); qval(q, 'existing', 'd-existing'); qval(q, 'loan', 'd-loan');
+    qsel(q, 'region', 'd-region'); qsel(q, 'rateType', 'd-type'); qval(q, 'fixedYears', 'd-fixed'); qval(q, 'stressRate', 'd-stress');
+    qval(q, 'price', 'a-price'); qval(q, 'existingHomes', 'a-homes');
+    qchk(q, 'adjust', 'a-adjust'); qchk(q, 'corporate', 'a-corporate'); qchk(q, 'temporary2', 'a-temp2'); qchk(q, 'areaOver85', 'a-over85');
+  } else if (tab === 'stock'){
+    qval(q, 'price', 's-price'); qval(q, 'eps', 's-eps'); qval(q, 'bps', 's-bps'); qval(q, 'roe', 's-roe');
+    qval(q, 'netIncome', 's-net-income'); qval(q, 'sharesOutstanding', 's-shares-out'); qval(q, 'epsGrowth', 's-eps-growth');
+    qval(q, 'targetPer', 's-target-per'); qval(q, 'targetPbr', 's-target-pbr'); qval(q, 'requiredReturn', 's-req');
+    qval(q, 'margin', 's-margin'); qval(q, 'dps', 's-dps'); qval(q, 'payoutRatio', 's-payout');
+    qval(q, 'divGrowth', 's-div-growth'); qval(q, 'priceGrowth', 's-price-growth');
+    qval(q, 'years', 's-years'); qval(q, 'shares', 's-shares'); qval(q, 'tax', 's-tax');
+    qsel(q, 'reinvest', 's-reinvest');
+  }
+}
+
+function renderAll(){
+  renderCC(); renderHealth(); renderPension(); renderDSR(); renderAcq(); renderStock();
+}
+
+function init(){
+  // 탭 버튼
+  var tabBtns = document.querySelectorAll('.tab');
+  for (var i = 0; i < tabBtns.length; i++){
+    tabBtns[i].addEventListener('click', function(){
+      setTab(this.getAttribute('data-tab'), true);
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    });
+  }
+  // 서브탭 버튼
+  var subBtns = document.querySelectorAll('.subtab');
+  for (var j = 0; j < subBtns.length; j++){
+    subBtns[j].addEventListener('click', function(){ setSubtab(this.getAttribute('data-subtab')); });
+  }
+  // 입력 변경 시 자동 계산
+  $('panel-covered-call').addEventListener('input', renderCC);
+  $('panel-covered-call').addEventListener('change', renderCC);
+  $('panel-health').addEventListener('input', function(){ renderHealth(); renderPension(); });
+  $('panel-health').addEventListener('change', function(){ renderHealth(); renderPension(); });
+  $('panel-dsr').addEventListener('input', function(){ renderDSR(); renderAcq(); });
+  $('panel-dsr').addEventListener('change', function(){ renderDSR(); renderAcq(); });
+  $('panel-stock').addEventListener('input', renderStock);
+  $('panel-stock').addEventListener('change', renderStock);
+
+  // 프리셋
+  var chips = document.querySelectorAll('[data-cc-preset]');
+  for (var a = 0; a < chips.length; a++){
+    chips[a].addEventListener('click', function(){
+      var p = this.getAttribute('data-cc-preset');
+      if (p === 'kr'){ resetCC(); $('cc-initial').value = '1억'; $('cc-growth').value = '2'; $('cc-yield').value = '15'; $('cc-tax').value = '1.25'; }
+      else if (p === 'global'){ resetCC(); $('cc-initial').value = '1억'; $('cc-growth').value = '3'; $('cc-yield').value = '12'; $('cc-tax').value = '15.4'; }
+      else resetCC();
+      renderCC();
+    });
+  }
+  var hChips = document.querySelectorAll('[data-h-preset]');
+  for (var b = 0; b < hChips.length; b++){
+    hChips[b].addEventListener('click', function(){
+      var p = this.getAttribute('data-h-preset');
+      resetHealth();
+      if (p === 'keep'){ $('h-relation').value = 'parent'; $('h-fin').value = '1,200만원'; $('h-public').value = '600만원'; $('h-property').value = '4억'; }
+      else if (p === 'drop'){ $('h-relation').value = 'parent'; $('h-fin').value = '1,200만원'; $('h-public').value = '900만원'; $('h-property').value = '4억'; }
+      renderHealth();
+    });
+  }
+  var pChips = document.querySelectorAll('[data-p-preset]');
+  for (var c = 0; c < pChips.length; c++){
+    pChips[c].addEventListener('click', function(){ resetPension(); renderPension(); });
+  }
+  var dChips = document.querySelectorAll('[data-d-preset]');
+  for (var d = 0; d < dChips.length; d++){
+    dChips[d].addEventListener('click', function(){
+      var p = this.getAttribute('data-d-preset');
+      resetDSR();
+      if (p === 'metro-var'){ $('d-income').value = '5,000만원'; $('d-region').value = 'metro'; $('d-type').value = 'variable'; $('d-loan').value = '3억'; }
+      renderDSR();
+    });
+  }
+  var aChips = document.querySelectorAll('[data-a-preset]');
+  for (var e = 0; e < aChips.length; e++){
+    aChips[e].addEventListener('click', function(){
+      var p = this.getAttribute('data-a-preset');
+      resetAcq();
+      if (p === 'ex8'){ $('a-price').value = '8억'; $('a-over85').checked = true; }
+      renderAcq();
+    });
+  }
+  var sChips = document.querySelectorAll('[data-s-preset]');
+  for (var f = 0; f < sChips.length; f++){
+    sChips[f].addEventListener('click', function(){ resetStock(); renderStock(); });
+  }
+
+  // URL 파라미터
+  var q = new URLSearchParams(window.location.search);
+  var tab = q.get('tab');
+  if (TABS.indexOf(tab) < 0) tab = 'covered-call';
+  if (q.get('sub') === 'pension') setSubtab('pension-panel');
+  else if (q.get('sub') === 'acq') setSubtab('acq-panel');
+  applyQuery(tab, q);
+  setTab(tab, false);
+  renderAll();
+}
+
+// 테스트·검증용 노출
+window.BlogCalc = {
+  parseMoney: parseMoney,
+  calcCoveredCall: calcCoveredCall,
+  calcHealth: calcHealth,
+  calcPension: calcPension,
+  stressAddon: stressAddon,
+  dsrScenario: dsrScenario,
+  calcAcq: calcAcq,
+  calcStockValuation: calcStockValuation,
+  simulateDividends: simulateDividends
+};
+
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+else init();
+
+})();
+</script>
+</body>
+</html>

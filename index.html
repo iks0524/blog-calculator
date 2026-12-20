@@ -1637,7 +1637,10 @@ function setTab(name, updateUrl){
 }
 
 function setSubtab(panelId){
-  var btns = document.querySelectorAll('.subtab');
+  var target = $(panelId);
+  if (!target) return;
+  var scope = target.parentElement;
+  var btns = scope ? scope.querySelectorAll('.subtab') : [];
   for (var i = 0; i < btns.length; i++){
     var id = btns[i].getAttribute('data-subtab');
     var on = (id === panelId);

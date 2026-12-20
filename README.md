@@ -32,7 +32,8 @@ Financial calculators for **상한가와 무한루프** blog.
 - 연금 세액공제: `?tab=health&sub=pension&basis=salary&income=5000만원&pension=600만원&irp=300만원&isa=0`
 - DSR: `?tab=dsr&income=8000만원&rate=4.5&years=30&region=metro&rateType=periodic&fixedYears=5`
 - 취득세: `?tab=dsr&sub=acq&price=8억&existingHomes=0&areaOver85=1`
-- 주식: `?tab=stock&price=14122&eps=931&targetPer=20&margin=20`
+- 주식: `?tab=stock&price=14122&eps=931&targetPer=20&margin=20&bps=&targetPbr=&req=&dps=`
+  (지정하지 않은 입력값은 화면 기본값이 유지되며, 기본값을 비우려면 `bps=`처럼 빈 값으로 넘깁니다)
 
 ---
 

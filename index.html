@@ -40,11 +40,11 @@ button,input,select{font:inherit; color:inherit}
 .brand{display:inline-block; margin:0 0 8px; padding:4px 10px; border-radius:999px; background:var(--accent-soft); color:var(--accent); font-size:12px; font-weight:800; letter-spacing:.02em}
 .hero h1{margin:0; font-size:26px; line-height:1.2; letter-spacing:-.02em; font-weight:800}
 .hero p{margin:6px 0 0; color:var(--muted); font-size:13.5px}
-.tabbar{position:sticky; top:0; z-index:20; background:var(--bg); border-bottom:1px solid var(--line)}
+.tabbar{position:sticky; top:0; z-index:20; background:var(--bg); border-bottom:1px solid var(--line); padding:0 0}
 @supports (background: color-mix(in srgb, white 50%, transparent)){
   .tabbar{background:color-mix(in srgb, var(--bg) 86%, transparent); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px)}
 }
-.tabs{display:flex; gap:8px; overflow-x:auto; padding:10px 16px; scrollbar-width:none; -webkit-overflow-scrolling:touch}
+.tabs{display:flex; gap:8px; overflow-x:auto; padding:10px 16px; scrollbar-width:none; -webkit-overflow-scrolling:touch; width:100%; max-width:960px; margin:0 auto}
 .tabs::-webkit-scrollbar{display:none}
 .tab{appearance:none; border:1px solid var(--line); background:var(--card); color:var(--text); border-radius:999px; padding:10px 14px; font-size:14px; font-weight:700; white-space:nowrap; cursor:pointer; min-height:42px; transition:background-color .15s, color .15s, border-color .15s, transform .1s}
 .tab:active{transform:scale(.97)}

@@ -387,10 +387,10 @@ class TestPensionHealth(unittest.TestCase):
         self.assertTrue(res3["a_eligible"] and res3["b_eligible"])
         self.assertFalse(res3["any_drop"])
         self.assertEqual(res3["household_premium"]["assessed_income_annual"], 6_000_000)
-        # 재산 6억 → 공제 5억 → 33등급 812점 → 171,738; 35,950 + 171,738 = 207,688 → 207,680 / LTC 27,280 / 234,960
+        # 재산 6억 → 공제 5억 → 33등급 812점 → 171,738; 35,950 + 171,738 = 207,688 → 207,680 / LTC 27,290 / 234,970
         self.assertEqual(res3["household_premium"]["health_premium"], 207_680)
-        self.assertEqual(res3["household_premium"]["ltc_premium"], 27_280)
-        self.assertEqual(res3["household_premium"]["total_month"], 234_960)
+        self.assertEqual(res3["household_premium"]["ltc_premium"], 27_290)
+        self.assertEqual(res3["household_premium"]["total_month"], 234_970)
         # 부부 동반 탈락은 재산요건이 아니라 소득요건 때문임을 명시
         a4 = dict(public_pension=6_000_000)
         b4 = dict(business_income=3_000_000, registered=True)
@@ -438,6 +438,178 @@ class TestPensionHealth(unittest.TestCase):
         res4 = ph.calc_financial_reverse(business_income=3_000_000, registered=True)
         self.assertFalse(res4["limit_available"])
         self.assertIsNone(res4["scenarios"])
+
+    def test_financial_reverse_dividend_tax_uses_taxable_ratio(self):
+        # 검증: 투자금 1억원, 연 분배율 12%, 과세 대상 비율 50%, 세율 15.4%
+        # → 월 분배금 1,000,000 / 월 배당소득세 77,000 / 월 실수령액 923,000 / 연 실수령액 11,076,000
+        res = ph.calc_financial_reverse(
+            financial_income=0, property_tax_base=400_000_000,
+            etf_yield_pct=12, taxable_ratio_pct=50, dividend_tax_pct=15.4,
+            additional_invest=100_000_000,
+        )
+        p = res["scenarios"]["projected"]
+        self.assertTrue(p["eligible"])
+        self.assertAlmostEqual(p["financial_income"], 6_000_000)
+        self.assertAlmostEqual(p["monthly_gross"], 1_000_000)
+        self.assertAlmostEqual(p["monthly_taxable"], 500_000)
+        self.assertAlmostEqual(p["monthly_tax"], 77_000)
+        self.assertAlmostEqual(p["monthly_health"], 0)
+        self.assertAlmostEqual(p["monthly_net"], 923_000)
+        self.assertAlmostEqual(p["annual_net"], 11_076_000)
+        # 한도 내 최대 시나리오도 과세 대상 비율 50%를 반영해 세금 계산
+        mx = res["scenarios"]["max"]
+        self.assertAlmostEqual(mx["monthly_gross"], res["total_limit"] / 0.5 / 12)
+        self.assertAlmostEqual(mx["monthly_tax"], mx["monthly_gross"] * 0.5 * 0.154)
+        self.assertTrue(mx["eligible"])  # 실제 자격 재판정 결과
+        self.assertEqual(mx["monthly_health"], 0)
+
+    def test_financial_reverse_unrecoverable_cases(self):
+        # ① 국민연금 2,100만(금융소득 0) → 다른 소득만으로 소득기준 초과 → 한도 산정 불가
+        res = ph.calc_financial_reverse(financial_income=0, public_pension=21_000_000, property_tax_base=400_000_000)
+        self.assertFalse(res["limit_available"])
+        self.assertEqual(res["recovery_status"], "unrecoverable")
+        self.assertEqual(res["recovery_label"], "자격 회복 불가")
+        self.assertIsNone(res["scenarios"])
+        self.assertEqual(res["unavailable_code"], "other_income")
+        self.assertIn("다른 소득", res["unavailable_reason"])
+        self.assertIn("산정할 수 없습니다", res["unavailable_reason"])
+        self.assertNotIn("0원", res["note"] or "")
+        fl = res["base"]["financial_income_limit"]
+        self.assertFalse(fl["available"])
+        self.assertIsNone(fl["total_limit"])
+        self.assertIsNone(fl["additional"])
+        self.assertIsNone(fl["excess"])
+        # ② 고재산 구간(5.5억)에서 다른 소득 1,200만 > 별도 소득기준 1,000만 → 자격 회복 불가
+        res2 = ph.calc_financial_reverse(financial_income=0, public_pension=12_000_000, property_tax_base=550_000_000)
+        self.assertFalse(res2["limit_available"])
+        self.assertEqual(res2["recovery_status"], "unrecoverable")
+        self.assertEqual(res2["unavailable_code"], "other_income")
+        # ③ 재산 9억 초과 → 자격 회복 불가
+        res3 = ph.calc_financial_reverse(property_tax_base=900_000_001)
+        self.assertFalse(res3["limit_available"])
+        self.assertEqual(res3["recovery_status"], "unrecoverable")
+        self.assertEqual(res3["unavailable_code"], "property")
+        # ④ 사업소득 탈락 → 자격 회복 불가
+        res4 = ph.calc_financial_reverse(business_income=3_000_000, registered=True)
+        self.assertFalse(res4["limit_available"])
+        self.assertEqual(res4["recovery_status"], "unrecoverable")
+        self.assertEqual(res4["unavailable_code"], "business")
+        # ⑤ 경계값: 국민연금 정확히 2,000만 → 한도 산정 가능(총 허용 1,000만), 20,000,001원은 불가
+        ok = ph.calc_health(0, 20_000_000, 0, 0, 0, 400_000_000, "parent", False, False, False)
+        self.assertTrue(ok["eligible"])
+        self.assertTrue(ok["financial_income_limit"]["available"])
+        self.assertAlmostEqual(ok["financial_income_limit"]["total_limit"], 10_000_000)
+        ng = ph.calc_health(0, 20_000_001, 0, 0, 0, 400_000_000, "parent", False, False, False)
+        self.assertFalse(ng["financial_income_limit"]["available"])
+        self.assertEqual(ng["recovery_status"], "unrecoverable")
+        # ⑥ 경계값: 고재산 구간에서 다른 소득 1,000만은 가능, 10,000,001원은 불가
+        h1 = ph.calc_health(0, 10_000_000, 0, 0, 0, 540_000_001, "parent", False, False, False)
+        self.assertTrue(h1["eligible"])
+        self.assertTrue(h1["financial_income_limit"]["available"])
+        h2 = ph.calc_health(0, 10_000_001, 0, 0, 0, 900_000_000, "parent", False, False, False)
+        self.assertFalse(h2["financial_income_limit"]["available"])
+        self.assertEqual(h2["recovery_status"], "unrecoverable")
+        # 재산 경계: 5.4억까지 일반 구간, 5.4억+1원부터 고재산 구간
+        p1 = ph.calc_health(12_000_000, 0, 0, 0, 0, 540_000_000, "parent", False, False, False)
+        self.assertTrue(p1["eligible"])
+        self.assertFalse(p1["high_property_zone"])
+        p2 = ph.calc_health(12_000_000, 0, 0, 0, 0, 540_000_001, "parent", False, False, False)
+        self.assertFalse(p2["eligible"])
+        self.assertTrue(p2["high_property_zone"])
+        self.assertEqual(p2["recovery_status"], "recoverable")
+
+    def test_financial_reverse_existing_income_separation(self):
+        # 기존 금융소득 연 600만(예금이자), 신규 ETF 과세비율 50% → 기존 월 이자 500,000 유지
+        for ratio in (50, 100):
+            res = ph.calc_financial_reverse(
+                financial_income=6_000_000, property_tax_base=400_000_000,
+                etf_yield_pct=12, taxable_ratio_pct=ratio, dividend_tax_pct=15.4,
+            )
+            cur = res["scenarios"]["current"]
+            self.assertAlmostEqual(cur["monthly_gross"], 500_000)
+            self.assertAlmostEqual(cur["monthly_existing"], 500_000)
+            self.assertAlmostEqual(cur["monthly_etf_gross"], 0)
+            self.assertAlmostEqual(cur["monthly_tax"], 500_000 * 0.154)
+            self.assertAlmostEqual(cur["monthly_net"], 500_000 - 77_000)
+            self.assertAlmostEqual(res["current_monthly_distribution"], 500_000)
+        # 추가 투자 2,000만(분배율 12%, 과세비율 50%): 신규 ETF 월 분배금 200,000, 과세분 100,000
+        res = ph.calc_financial_reverse(
+            financial_income=6_000_000, property_tax_base=400_000_000,
+            etf_yield_pct=12, taxable_ratio_pct=50, dividend_tax_pct=15.4,
+            additional_invest=20_000_000,
+        )
+        p = res["scenarios"]["projected"]
+        self.assertAlmostEqual(p["financial_income"], 6_000_000 + 20_000_000 * 0.12 * 0.5)
+        self.assertAlmostEqual(p["monthly_gross"], 500_000 + 200_000)
+        self.assertAlmostEqual(p["monthly_tax"], (500_000 + 100_000) * 0.154)
+        self.assertTrue(p["eligible"])
+        self.assertAlmostEqual(p["monthly_net"], 700_000 - 92_400)
+
+    def test_financial_reverse_zero_taxable_ratio(self):
+        # 과세 대상 비율 0% → 0으로 나누지 않고 제한 없음으로 안전 처리
+        res = ph.calc_financial_reverse(
+            financial_income=0, property_tax_base=400_000_000,
+            etf_yield_pct=12, taxable_ratio_pct=0, dividend_tax_pct=15.4,
+            additional_invest=100_000_000,
+        )
+        self.assertTrue(res["limit_available"])
+        self.assertTrue(res["taxable_zero"])
+        self.assertTrue(res["unlimited_tax_free"])
+        self.assertIsNone(res["additional_investment_capacity"])
+        self.assertIsNone(res["total_investment_capacity"])
+        self.assertIsNone(res["max_monthly_distribution"])
+        self.assertIsNone(res["scenarios"]["max"])
+        dumped = json.dumps(res, ensure_ascii=False, allow_nan=False)
+        self.assertNotIn("Infinity", dumped)
+        self.assertNotIn("NaN", dumped)
+        p = res["scenarios"]["projected"]
+        self.assertAlmostEqual(p["financial_income"], 0)
+        self.assertAlmostEqual(p["monthly_gross"], 1_000_000)
+        self.assertAlmostEqual(p["monthly_tax"], 0)
+        self.assertAlmostEqual(p["monthly_net"], 1_000_000)
+        self.assertAlmostEqual(p["annual_net"], 12_000_000)
+        # r=0이어도 현재 금융소득의 월 환산은 연간 ÷ 12 유지
+        res2 = ph.calc_financial_reverse(
+            financial_income=6_000_000, property_tax_base=400_000_000,
+            etf_yield_pct=12, taxable_ratio_pct=0, dividend_tax_pct=15.4,
+        )
+        cur = res2["scenarios"]["current"]
+        self.assertAlmostEqual(cur["monthly_gross"], 500_000)
+        self.assertAlmostEqual(cur["monthly_tax"], 500_000 * 0.154)
+
+    def test_financial_reverse_recovery_status(self):
+        # 정상: 자격 유지
+        res = ph.calc_financial_reverse(financial_income=12_000_000, public_pension=6_000_000, property_tax_base=400_000_000)
+        self.assertEqual(res["recovery_status"], "ok")
+        self.assertEqual(res["recovery_label"], "정상")
+        # 탈락(금융소득 조정 회복 가능): 금융소득 2,200만 → 전액 합산 2,200만 > 2,000만, 총 허용 2,000만
+        res2 = ph.calc_financial_reverse(financial_income=22_000_000, property_tax_base=400_000_000)
+        self.assertFalse(res2["base"]["eligible"])
+        self.assertTrue(res2["limit_available"])
+        self.assertEqual(res2["recovery_status"], "recoverable")
+        self.assertIn("회복 가능", res2["recovery_label"])
+        self.assertAlmostEqual(res2["total_limit"], 20_000_000)
+        self.assertAlmostEqual(res2["excess"], 2_000_000)
+        # 한도 내 최대 시나리오는 실제 자격 재판정 결과(유지)를 사용
+        self.assertTrue(res2["scenarios"]["max"]["eligible"])
+        self.assertEqual(res2["scenarios"]["max"]["monthly_health"], 0)
+        # 탈락(회복 불가): 국민연금 2,100만
+        res3 = ph.calc_financial_reverse(public_pension=21_000_000, property_tax_base=400_000_000)
+        self.assertEqual(res3["recovery_status"], "unrecoverable")
+        self.assertEqual(res3["recovery_label"], "자격 회복 불가")
+
+    def test_ltc_premium_uses_official_rate_ratio(self):
+        # 공식 보험료율(장기요양 0.9448% ÷ 건강보험 7.19%) 사용 → 반올림 13.14%와 차이 나는 지점
+        rp = ph.calc_regional_premium(120_000_000, 0)  # 소득월액 1,000만 → 건강보험료 719,000
+        self.assertEqual(rp["health_premium"], 719_000)
+        # 719,000 × 0.9448 ÷ 7.19 = 94,480 (13.14% 적용 시 94,470)
+        self.assertEqual(rp["ltc_premium"], 94_480)
+        self.assertAlmostEqual(rp["ltc_effective_ratio_pct"], 0.9448 / 7.19 * 100, places=10)
+        self.assertNotEqual(rp["ltc_premium"], ph.floor10(rp["health_premium"] * 0.1314))
+        # 2027년: 0.9994% ÷ 7.19%
+        rp27 = ph.calc_regional_premium(120_000_000, 0, ph.load_rates(2027))
+        self.assertEqual(rp27["health_premium"], 719_000)
+        self.assertEqual(rp27["ltc_premium"], ph.floor10(719_000 * 0.9994 / 7.19))
 
     def test_property_points_boundaries(self):
         self.assertEqual(ph.property_points(0), (0, 0))

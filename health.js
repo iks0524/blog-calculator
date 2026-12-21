@@ -12,6 +12,31 @@ var floor10 = App.floor10;
 
 var REL_LABEL = { spouse: '배우자', parent: '직계존속(부모)', child: '직계비속(자녀)', sibling: '형제자매' };
 
+/* 개인·부부·역산 계산기가 같은 방식으로 calcHealth 입력을 구성하도록 통합 */
+function healthInputs(o, overrides){
+  var inp = {
+    year: o.year || App.getYear(),
+    relation: o.relation || 'parent',
+    includeUnder10m: !!o.includeUnder10m,
+    financial: +o.financial || 0,
+    publicPension: +o.publicPension || 0,
+    earned: +o.earned || 0,
+    business: +o.business || 0,
+    other: +o.other || 0,
+    property: +o.property || 0,
+    registered: !!o.registered,
+    rental: !!o.rental,
+    disabled: !!o.disabled,
+    veteran: !!o.veteran
+  };
+  if (overrides){
+    for (var k in overrides){
+      if (Object.prototype.hasOwnProperty.call(overrides, k)) inp[k] = overrides[k];
+    }
+  }
+  return inp;
+}
+
 function propertyPoints(netProperty, H){
   if (netProperty <= 0) return { grade: 0, points: 0 };
   var man = netProperty / 10000;
@@ -42,7 +67,9 @@ function calcRegionalPremium(assessedAnnual, property, H){
   var healthRaw = incomePremium + propertyPremium;
   var healthCapped = Math.min(Math.max(healthRaw, H.min_premium), H.max_premium);
   var healthPremium = floor10(healthCapped);
-  var ltcPremium = floor10(healthPremium * (H.ltc_ratio_pct / 100));
+  // 장기요양보험료 = 건강보험료 × 장기요양보험료율 ÷ 건강보험료율 (연도별 JSON의 공식 보험료율 사용) → 10원 미만 절사
+  var ltcRateOverHealth = H.ltc_rate_pct / H.health_rate_pct;
+  var ltcPremium = floor10(healthPremium * ltcRateOverHealth);
   var totalMonth = healthPremium + ltcPremium;
   return {
     assessedIncomeAnnual: assessed,
@@ -58,7 +85,9 @@ function calcRegionalPremium(assessedAnnual, property, H){
     healthRaw: healthRaw,
     healthPremium: healthPremium,
     ltcRatioPct: H.ltc_ratio_pct,
+    ltcEffectiveRatioPct: ltcRateOverHealth * 100,
     ltcRatePct: H.ltc_rate_pct,
+    healthRatePct: H.health_rate_pct,
     ltcPremium: ltcPremium,
     totalMonth: totalMonth,
     totalYear: totalMonth * 12,
@@ -171,23 +200,29 @@ function calcHealth(o, ratesInput){
   var eligible = incomeOk && businessOk && propertyOk;
 
   // ---------- 금융소득 허용 한도: 총 허용 / 현재 / 추가 가능 / 초과 ----------
-  var limitAvailable = true, unavailableReason = null;
+  // 금융소득을 조정해도 자격을 회복할 수 없는 경우(사업소득 탈락, 재산 9억 초과·형제자매 1.8억 초과,
+  // 다른 소득만으로 소득기준 초과)는 허용 한도를 '산정 불가'로 처리합니다.
+  var limitAvailable = true, unavailableReason = null, unavailableCode = null, unavailableShort = null;
   var totalLimit = null, additional = null, excess = null, limitNote = '';
   if (!businessOk){
     limitAvailable = false;
-    unavailableReason = '사업소득 요건을 충족하지 못해 금융소득 허용 한도를 표시하지 않습니다. (' + businessDetail + ')';
+    unavailableCode = 'business';
+    unavailableShort = '사업소득 요건 미충족';
+    unavailableReason = '사업소득 요건을 충족하지 못해 금융소득 허용 한도를 산정할 수 없습니다(자격 회복 불가). (' + businessDetail + ')';
   } else if ((relation === 'sibling' && property > D.sibling_property_limit) || (relation !== 'sibling' && property > D.property_limit_high)){
     limitAvailable = false;
-    unavailableReason = '재산요건을 충족하지 못해 금융소득 허용 한도를 표시하지 않습니다. (' + propertyDetail + ')';
+    unavailableCode = 'property';
+    unavailableShort = relation === 'sibling' ? '형제자매 재산요건 미충족' : '재산 9억원 초과';
+    unavailableReason = '재산요건을 충족하지 못해 금융소득 허용 한도를 산정할 수 없습니다(자격 회복 불가). (' + propertyDetail + ')';
+  } else if (otherTotal > incomeThreshold){
+    limitAvailable = false;
+    unavailableCode = 'other_income';
+    unavailableShort = highPropertyZone ? '다른 소득만으로 고재산 구간 소득기준 초과' : '다른 소득만으로 소득기준 초과';
+    unavailableReason = '다른 소득(' + fmtWon(otherTotal) + ')만으로 이미 ' + (highPropertyZone ? '고재산 구간(5.4억 초과~9억 이하) 소득기준' : '소득기준') + '(' + fmtWon(incomeThreshold) + ')을 ' + fmtWon(otherTotal - incomeThreshold) + ' 초과해 금융소득을 조정해도 자격을 회복할 수 없습니다. 금융소득 허용 한도를 산정할 수 없습니다.';
   } else {
     var T = incomeThreshold;
     var O = otherTotal;
-    if (O > T){
-      totalLimit = 0;
-      additional = 0;
-      excess = financial;
-      limitNote = '다른 소득(' + fmtWon(O) + ')만으로 이미 기준(' + fmtWon(T) + ')을 ' + fmtWon(O - T) + ' 초과해 금융소득 허용 한도가 0원입니다.';
-    } else if (conservative){
+    if (conservative){
       totalLimit = Math.max(0, T - O);
       additional = Math.max(0, totalLimit - financial);
       excess = Math.max(0, financial - totalLimit);
@@ -225,6 +260,19 @@ function calcHealth(o, ratesInput){
     if (highPropertyZone) warnReasons.push('고재산 구간(5.4억 초과~9억 이하): 합산 소득 1,000만원 이하 조건 적용');
     if (businessException) warnReasons.push('장애인·국가유공자 등 사업소득 500만원 예외 기준 적용');
     if (warnReasons.length) status = 'warn';
+  }
+
+  // ---------- 상태 구분: 정상 / 탈락(금융소득 조정 회복 가능) / 자격 회복 불가 ----------
+  var recoveryStatus, recoveryLabel;
+  if (eligible){
+    recoveryStatus = 'ok';
+    recoveryLabel = status === 'warn' ? '정상(주의)' : '정상';
+  } else if (limitAvailable){
+    recoveryStatus = 'recoverable';
+    recoveryLabel = '탈락(금융소득 조정 회복 가능)';
+  } else {
+    recoveryStatus = 'unrecoverable';
+    recoveryLabel = '자격 회복 불가';
   }
 
   var verdict, verdictShort;
@@ -270,8 +318,12 @@ function calcHealth(o, ratesInput){
     warnReasons: warnReasons,
     verdict: verdict,
     verdictShort: verdictShort,
+    recoveryStatus: recoveryStatus,
+    recoveryLabel: recoveryLabel,
     financialLimit: {
       available: limitAvailable,
+      unavailableCode: unavailableCode,
+      unavailableShort: unavailableShort,
       unavailableReason: unavailableReason,
       totalLimit: totalLimit,
       current: financial,
@@ -295,18 +347,18 @@ function calcHealthCouple(o, ratesInput){
   var R = ratesInput || App.yearRates(year);
   var H = R.health;
   var conservative = !!o.includeConservative;
-  var pA = {
+  var pA = healthInputs({
     year: year, relation: 'parent', includeUnder10m: conservative,
-    financial: +o.a.financial || 0, publicPension: +o.a.publicPension || 0, earned: +o.a.earned || 0,
-    business: +o.a.business || 0, other: +o.a.other || 0, property: +o.a.property || 0,
-    registered: !!o.a.registered, rental: !!o.a.rental, disabled: !!o.a.disabled, veteran: !!o.a.veteran
-  };
-  var pB = {
+    financial: o.a.financial, publicPension: o.a.publicPension, earned: o.a.earned,
+    business: o.a.business, other: o.a.other, property: o.a.property,
+    registered: o.a.registered, rental: o.a.rental, disabled: o.a.disabled, veteran: o.a.veteran
+  });
+  var pB = healthInputs({
     year: year, relation: 'parent', includeUnder10m: conservative,
-    financial: +o.b.financial || 0, publicPension: +o.b.publicPension || 0, earned: +o.b.earned || 0,
-    business: +o.b.business || 0, other: +o.b.other || 0, property: +o.b.property || 0,
-    registered: !!o.b.registered, rental: !!o.b.rental, disabled: !!o.b.disabled, veteran: !!o.b.veteran
-  };
+    financial: o.b.financial, publicPension: o.b.publicPension, earned: o.b.earned,
+    business: o.b.business, other: o.b.other, property: o.b.property,
+    registered: o.b.registered, rental: o.b.rental, disabled: o.b.disabled, veteran: o.b.veteran
+  });
   var A = calcHealth(pA, R);
   var B = calcHealth(pB, R);
 
@@ -394,17 +446,19 @@ function calcFinancialReverse(o, ratesInput){
   var year = o.year || App.getYear();
   var R = ratesInput || App.yearRates(year);
   var H = R.health;
-  var base = calcHealth({
+  var baseInputs = healthInputs({
     year: year, relation: o.relation || 'parent', includeUnder10m: !!o.includeUnder10m,
-    financial: +o.financial || 0, publicPension: +o.publicPension || 0, earned: +o.earned || 0,
-    business: +o.business || 0, other: +o.other || 0, property: +o.property || 0,
-    registered: !!o.registered, rental: !!o.rental, disabled: !!o.disabled, veteran: !!o.veteran
-  }, R);
+    financial: o.financial, publicPension: o.publicPension, earned: o.earned,
+    business: o.business, other: o.other, property: o.property,
+    registered: o.registered, rental: o.rental, disabled: o.disabled, veteran: o.veteran
+  });
+  var base = calcHealth(baseInputs, R);
 
   var y = (Number(o.etfYield) || 0) / 100;
   var r = (Number(o.taxableRatio) || 0) / 100;
   var taxRate = (Number(o.dividendTax) || 0) / 100;
   var fl = base.financialLimit;
+  var taxableZero = r === 0;
   var out = {
     year: year,
     base: base,
@@ -413,6 +467,7 @@ function calcFinancialReverse(o, ratesInput){
     taxableRatioPct: Number(o.taxableRatio) || 0,
     dividendTaxPct: Number(o.dividendTax) || 0,
     limitAvailable: fl.available,
+    unavailableCode: fl.unavailableCode,
     unavailableReason: fl.unavailableReason,
     totalLimit: fl.totalLimit,
     current: fl.current,
@@ -420,6 +475,10 @@ function calcFinancialReverse(o, ratesInput){
     excess: fl.excess,
     conservative: !!o.includeUnder10m,
     note: fl.note,
+    taxableZero: taxableZero,
+    unlimitedTaxFree: taxableZero && y > 0,
+    recoveryStatus: base.recoveryStatus,
+    recoveryLabel: base.recoveryLabel,
     totalInvestmentCapacity: null,
     additionalInvestmentCapacity: null,
     currentInvestmentEquivalent: null,
@@ -431,6 +490,7 @@ function calcFinancialReverse(o, ratesInput){
   };
   if (!fl.available) return out;
 
+  // 과세 대상 분배금 비율 0%이면 0으로 나누는 계산을 하지 않고 '제한 없음' 상태로 둡니다.
   var capacityDivisor = y * r;
   if (capacityDivisor > 0){
     out.totalInvestmentCapacity = fl.totalLimit / capacityDivisor;
@@ -440,39 +500,73 @@ function calcFinancialReverse(o, ratesInput){
   if (r > 0){
     out.maxAnnualDistribution = fl.totalLimit / r;
     out.maxMonthlyDistribution = out.maxAnnualDistribution / 12;
-    out.currentMonthlyDistribution = fl.current / r / 12;
     out.additionalMonthlyDistribution = fl.additional / r / 12;
   }
+  // 기존 금융소득(예금이자·일반 배당 등)의 월 환산은 신규 ETF 과세비율 r과 무관하게 연간 ÷ 12
+  out.currentMonthlyDistribution = fl.current / 12;
 
-  function scenario(financialIncome, eligible, premium){
-    var monthlyGross = r > 0 ? (financialIncome / r / 12) : 0;
-    var monthlyTax = monthlyGross * taxRate;
-    var monthlyHealth = eligible ? 0 : premium.totalMonth;
+  // 한도 내 최대 시나리오는 실제 피부양자 자격을 재판정(무조건 true로 두지 않음)
+  var maxBase = calcHealth(healthInputs(baseInputs, { financial: fl.totalLimit }), R);
+  if (base.eligible){
+    out.recoveryStatus = 'ok';
+    out.recoveryLabel = base.status === 'warn' ? '정상(주의)' : '정상';
+  } else if (maxBase.eligible){
+    out.recoveryStatus = 'recoverable';
+    out.recoveryLabel = '탈락(금융소득 조정 회복 가능)';
+  } else {
+    out.recoveryStatus = 'unrecoverable';
+    out.recoveryLabel = '자격 회복 불가';
+  }
+
+  /* 기존 금융소득과 신규 ETF 분배금을 분리한 월 현금흐름 시나리오
+     - existingAnnual: 기존 금융소득(이미 금융소득으로 잡히는 금액) 연간
+     - etfGrossAnnual: 신규 ETF의 세전 연간 분배금
+     배당소득세 = (기존 금융소득 + 신규 ETF 분배금 × 과세 대상 비율 r) × 세율 */
+  function scenario(existingAnnual, etfGrossAnnual, healthRes){
+    var monthlyExisting = existingAnnual / 12;
+    var monthlyEtfGross = etfGrossAnnual / 12;
+    var monthlyGross = monthlyExisting + monthlyEtfGross;
+    var monthlyTaxable = monthlyExisting + etfGrossAnnual * r / 12;
+    var monthlyTax = monthlyTaxable * taxRate;
+    var eligible = !!healthRes.eligible;
+    var monthlyHealth = eligible ? 0 : healthRes.premium.totalMonth;
     var monthlyNet = monthlyGross - monthlyTax - monthlyHealth;
     return {
-      financialIncome: financialIncome, eligible: eligible,
-      monthlyGross: monthlyGross, monthlyTax: monthlyTax, monthlyHealth: monthlyHealth,
-      monthlyNet: monthlyNet, annualGross: monthlyGross * 12, annualTax: monthlyTax * 12,
-      annualHealth: monthlyHealth * 12, annualNet: monthlyNet * 12,
-      healthPremium: eligible ? null : premium
+      financialIncome: existingAnnual + etfGrossAnnual * r,
+      eligible: eligible,
+      recoveryStatus: healthRes.recoveryStatus,
+      recoveryLabel: healthRes.recoveryLabel,
+      monthlyExisting: monthlyExisting,
+      monthlyEtfGross: monthlyEtfGross,
+      monthlyGross: monthlyGross,
+      monthlyTaxable: monthlyTaxable,
+      monthlyTax: monthlyTax,
+      monthlyHealth: monthlyHealth,
+      monthlyNet: monthlyNet,
+      annualGross: monthlyGross * 12,
+      annualTax: monthlyTax * 12,
+      annualHealth: monthlyHealth * 12,
+      annualNet: monthlyNet * 12,
+      healthPremium: eligible ? null : healthRes.premium
     };
   }
 
-  var maxScenario = scenario(fl.totalLimit, true, null);
-  var curScenario = scenario(fl.current, base.eligible, base.premium);
+  var maxScenario = null;
+  if (r > 0){
+    maxScenario = scenario(0, fl.totalLimit / r, maxBase);
+    maxScenario.status = maxBase.status;
+  }
+  var curScenario = scenario(fl.current, 0, base);
   curScenario.excess = fl.excess;
   curScenario.status = base.status;
+  curScenario.eligible = base.eligible;
 
   var projected = null;
   if (o.additionalInvest !== null && o.additionalInvest !== undefined && isFinite(o.additionalInvest) && o.additionalInvest > 0){
-    var projectedFinancial = fl.current + o.additionalInvest * y * r;
-    var projBase = calcHealth({
-      year: year, relation: o.relation || 'parent', includeUnder10m: !!o.includeUnder10m,
-      financial: projectedFinancial, publicPension: +o.publicPension || 0, earned: +o.earned || 0,
-      business: +o.business || 0, other: +o.other || 0, property: +o.property || 0,
-      registered: !!o.registered, rental: !!o.rental, disabled: !!o.disabled, veteran: !!o.veteran
-    }, R);
-    projected = scenario(projectedFinancial, projBase.eligible, projBase.premium);
+    var etfGrossAnnual = o.additionalInvest * y;
+    var projectedFinancial = fl.current + etfGrossAnnual * r;
+    var projBase = calcHealth(healthInputs(baseInputs, { financial: projectedFinancial }), R);
+    projected = scenario(fl.current, etfGrossAnnual, projBase);
     projected.additionalInvest = o.additionalInvest;
     projected.excess = projBase.financialLimit.available ? projBase.financialLimit.excess : null;
     projected.status = projBase.status;
@@ -519,7 +613,7 @@ function premiumTable(p){
     ['⑤ 재산등급·점수', p.propertyGrade + '등급 / ' + p.propertyPoints + '점', '시행령 별표 4 · 점수 × ' + pointValue + '원'],
     ['⑥ 재산분 보험료', fmtNum(p.propertyPremium) + '원', '⑤ × ' + pointValue + '원'],
     ['⑦ 건강보험료 (③+⑥)', fmtNum(p.healthPremium) + '원', '합계 ' + fmtNum(p.healthRaw, 1) + '원 → 10원 미만 절사 · 하한 ' + fmtNum(p.minPremium) + '원 / 상한 ' + fmtNum(p.maxPremium) + '원'],
-    ['⑧ 장기요양보험료', fmtNum(p.ltcPremium) + '원', '⑦ × ' + p.ltcRatioPct + '% (장기요양보험료율 ' + p.ltcRatePct + '% ÷ ' + fmtNum(p.ratesHealthRatePct || 7.19, 2) + '% 반올림) → 10원 미만 절사'],
+    ['⑧ 장기요양보험료', fmtNum(p.ltcPremium) + '원', '⑦ × 장기요양보험료율 ' + p.ltcRatePct + '% ÷ 건강보험료율 ' + p.healthRatePct + '% (약 ' + fmtNum(p.ltcEffectiveRatioPct, 4) + '%) → 10원 미만 절사'],
     ['⑨ 월 합계 (⑦+⑧)', fmtNum(p.totalMonth) + '원', fmtKorWon(p.totalMonth)],
     ['⑩ 연간 합계 (⑨×12)', fmtNum(p.totalYear) + '원', fmtWonBoth(p.totalYear)]
   ];
@@ -529,7 +623,7 @@ function premiumTable(p){
 function premiumKPIs(p, eligible){
   return kpis([
     { label: '월 건강보험료', value: fmtWon(p.healthPremium), sub: '소득분 ' + fmtNum(p.incomePremium) + ' + 재산분 ' + fmtNum(p.propertyPremium) },
-    { label: '월 장기요양보험료', value: fmtWon(p.ltcPremium), sub: '건강보험료 × ' + p.ltcRatioPct + '% (10원 미만 절사)' },
+    { label: '월 장기요양보험료', value: fmtWon(p.ltcPremium), sub: '건강보험료 × ' + p.ltcRatePct + '% ÷ ' + p.healthRatePct + '% (10원 미만 절사)' },
     { label: '월 합계 (건강+장기요양)', value: fmtWon(p.totalMonth), sub: fmtKorWon(p.totalMonth), tone: eligible ? '' : 'bad' },
     { label: '연간 부담 (월 × 12)', value: fmtEok(p.totalYear), sub: fmtWonBoth(p.totalYear) }
   ]);
@@ -551,11 +645,11 @@ function renderHealth(){
   var res = calcHealth(inp, R);
   var fl = res.financialLimit;
   var p = res.premium;
-  p.ratesHealthRatePct = R.health.health_rate_pct;
 
   var html = '';
   var subHtml = '관계: <b>' + esc(REL_LABEL[res.relation]) + '</b> · 합산 소득 <b>' + fmtWonBoth(res.incomeTotal) + '</b> / 기준 ' + fmtWonBoth(res.incomeThreshold)
-    + ' · 금융소득 ' + fmtWon(res.inputs.financial) + ': ' + esc(res.financialReason);
+    + ' · 금융소득 ' + fmtWon(res.inputs.financial) + ': ' + esc(res.financialReason)
+    + '<br>상태: <b>' + esc(res.recoveryLabel) + '</b>';
   if (res.warnReasons.length) subHtml += '<br><b>주의:</b> ' + esc(res.warnReasons.join(' / '));
   html += heroResult(res.status, '피부양자 자격 판정 · ' + year + '년 기준', res.verdictShort, subHtml);
 
@@ -572,8 +666,11 @@ function renderHealth(){
           limitKpi('초과 금액', fl.excess, '', fl.excess > 0 ? 'bad' : '')
         ])
         + '<p class="lead" style="margin-top:12px">' + esc(fl.note) + (fl.conservative ? ' ' + badge('보수적 합산 적용', 'warn') : '') + '</p>'
-      : '<div class="alertbox">' + esc(fl.unavailableReason) + '</div>'
-        + '<p class="lead" style="margin-top:10px">사업소득 요건(또는 재산요건)을 먼저 충족해야 금융소득 허용 한도를 계산할 수 있습니다. 아래 지역가입자 예상 건보료는 참고용으로 계속 산출했습니다.</p>');
+        + (res.recoveryStatus === 'recoverable'
+            ? '<p class="lead" style="margin-top:8px">' + badge('탈락 · 금융소득 조정 회복 가능', 'warn') + ' 초과 금액 <b>' + fmtWonBoth(fl.excess) + '</b>을 줄여 금융소득을 총 허용 한도(' + fmtWonBoth(fl.totalLimit) + ') 이하로 맞추면 자격을 회복할 수 있습니다.</p>'
+            : '')
+      : '<div class="alertbox"><b>금융소득 허용 한도 산정 불가 · ' + esc(res.recoveryLabel) + '</b><br>' + esc(fl.unavailableReason) + '</div>'
+        + '<p class="lead" style="margin-top:10px">금융소득을 조정해도 피부양자 자격을 회복할 수 없습니다. 아래 지역가입자 예상 건보료는 참고용으로 계속 산출했습니다.</p>');
 
   // 요건 체크
   html += sec('피부양자 요건 체크', checklist(res.checks)
@@ -592,7 +689,7 @@ function renderHealth(){
           '소득월액 ' + fmtNum(R.health.income_floor_monthly) + '원 이하이면 소득분은 하한 ' + fmtNum(R.health.min_premium) + '원, 그 외에는 소득월액 × ' + R.health.health_rate_pct + '%',
           '재산분 = (재산세 과세표준 − 1억원)의 등급별 점수 × ' + R.health.point_value + '원 · 자동차 보험료는 2024년 2월분부터 폐지되어 미포함',
           '건강보험료 합계에서 10원 미만 절사 후 월 하한 ' + fmtNum(R.health.min_premium) + '원·상한 ' + fmtNum(R.health.max_premium) + '원 적용',
-          '장기요양보험료 = 건강보험료 × ' + R.health.ltc_ratio_pct + '% (' + year + '년 ' + R.health.ltc_rate_pct + '% ÷ ' + R.health.health_rate_pct + '% 반올림) → 10원 미만 절사'
+          '장기요양보험료 = 건강보험료 × 장기요양보험료율 ' + R.health.ltc_rate_pct + '% ÷ 건강보험료율 ' + R.health.health_rate_pct + '% (약 ' + fmtNum(R.health.ltc_rate_pct / R.health.health_rate_pct * 100, 4) + '%) → 10원 미만 절사'
         ]), prevOpen['h-calc']));
 
   // 출처·기준 details
@@ -649,8 +746,8 @@ function renderCouple(){
       : '부부 모두 피부양자를 유지하면 월 건보료는 0원입니다. 위 금액은 전환 시 참고용(부부 합산 세대 기준)입니다.') + '</p>'
     + detailsK('c-calc', '산출 내역·계산 과정 보기',
         (res.bothDrop
-          ? '<p class="lead">부부 모두 지역가입자로 전환 → 같은 세대의 소득과 재산을 합산해 1건으로 부과합니다.</p>' + premiumTable(Object.assign({}, res.householdPremium, { ratesHealthRatePct: R.health.health_rate_pct }))
-          : (res.anyDrop ? premiumTable(Object.assign({}, ap, { ratesHealthRatePct: R.health.health_rate_pct })) : premiumTable(Object.assign({}, res.householdPremium, { ratesHealthRatePct: R.health.health_rate_pct }))))
+          ? '<p class="lead">부부 모두 지역가입자로 전환 → 같은 세대의 소득과 재산을 합산해 1건으로 부과합니다.</p>' + premiumTable(res.householdPremium)
+          : (res.anyDrop ? premiumTable(ap) : premiumTable(res.householdPremium)))
         + '<h4>부부 합산 세대 기준 (참고)</h4>'
         + table(['항목', '본인', '배우자', '합계'], [
             ['평가소득(연간)', fmtNum(res.a.premium.assessedIncomeAnnual) + '원', fmtNum(res.b.premium.assessedIncomeAnnual) + '원', fmtNum(res.householdPremium.assessedIncomeAnnual) + '원'],
@@ -659,8 +756,8 @@ function renderCouple(){
           ])
         + '<h4>금융소득 허용 한도 (개인별)</h4>'
         + table(['구분', '총 허용 한도', '현재 금융소득', '추가 가능', '초과'], [
-            ['본인', res.a.financialLimit.available ? fmtNum(res.a.financialLimit.totalLimit) + '원' : '사업/재산요건 미충족', fmtNum(res.a.financialLimit.current) + '원', res.a.financialLimit.available ? fmtNum(res.a.financialLimit.additional) + '원' : '–', res.a.financialLimit.available ? fmtNum(res.a.financialLimit.excess) + '원' : '–'],
-            ['배우자', res.b.financialLimit.available ? fmtNum(res.b.financialLimit.totalLimit) + '원' : '사업/재산요건 미충족', fmtNum(res.b.financialLimit.current) + '원', res.b.financialLimit.available ? fmtNum(res.b.financialLimit.additional) + '원' : '–', res.b.financialLimit.available ? fmtNum(res.b.financialLimit.excess) + '원' : '–']
+            ['본인', res.a.financialLimit.available ? fmtNum(res.a.financialLimit.totalLimit) + '원' : '산정 불가(' + res.a.financialLimit.unavailableShort + ')', fmtNum(res.a.financialLimit.current) + '원', res.a.financialLimit.available ? fmtNum(res.a.financialLimit.additional) + '원' : '–', res.a.financialLimit.available ? fmtNum(res.a.financialLimit.excess) + '원' : '–'],
+            ['배우자', res.b.financialLimit.available ? fmtNum(res.b.financialLimit.totalLimit) + '원' : '산정 불가(' + res.b.financialLimit.unavailableShort + ')', fmtNum(res.b.financialLimit.current) + '원', res.b.financialLimit.available ? fmtNum(res.b.financialLimit.additional) + '원' : '–', res.b.financialLimit.available ? fmtNum(res.b.financialLimit.excess) + '원' : '–']
           ])
         + '<p class="lead" style="margin-top:10px">※ 부부 모두 지역가입자로 전환되면 한 사람의 소득·재산으로 각각 계산하지 않고, 같은 세대의 소득·재산을 합산한 1건의 지역보험료로 부과합니다. 재산요건만 미충족해 1명만 전환된 경우에는 그 사람의 소득·재산 기준으로 표시했습니다(세대 구성·재산 귀속에 따라 달라질 수 있음).</p>',
         prevOpen['c-calc'])
@@ -686,7 +783,7 @@ function renderReverse(){
   var taxPct = readNum('rv-tax', 15.4);
   var addInvest = readOptMoney('rv-add');
   if (!isFinite(yieldPct) || yieldPct < 0) return showError(errId, outId, 'ETF 예상 분배율은 0 이상의 숫자로 입력하세요. (예: 12)');
-  if (!isFinite(taxablePct) || taxablePct <= 0 || taxablePct > 100) return showError(errId, outId, '과세 대상 분배금 비율은 0 초과~100% 범위로 입력하세요. (예: 100)');
+  if (!isFinite(taxablePct) || taxablePct < 0 || taxablePct > 100) return showError(errId, outId, '과세 대상 분배금 비율은 0~100% 범위로 입력하세요. (0% = 과세 대상 분배금 없음, 예: 100)');
   if (!isFinite(taxPct) || taxPct < 0 || taxPct > 100) return showError(errId, outId, '분배금 세율은 0~100% 범위로 입력하세요. (예: 15.4)');
   if (addInvest !== null && (!isFinite(addInvest) || addInvest < 0)) return showError(errId, outId, '추가 투자 예정 금액은 0 이상의 숫자로 입력하세요. (예: 2000만원)');
   clearError(errId);
@@ -703,18 +800,25 @@ function renderReverse(){
 
   var html = '';
   if (!res.limitAvailable){
-    html += heroResult('bad', '금융소득 역산 불가 · ' + year + '년 기준', '한도 산정 불가', esc(res.unavailableReason));
-    html += sec('확인 필요', '<div class="alertbox">' + esc(res.unavailableReason) + '</div><p class="lead" style="margin-top:10px">사업소득·재산요건을 충족해야 피부양자 유지 가능 금융소득과 추가 투자 가능 금액을 계산할 수 있습니다.</p>');
+    html += heroResult('bad', '금융소득 역산 불가 · ' + year + '년 기준', '자격 회복 불가 · 한도 산정 불가', esc(res.unavailableReason));
+    html += sec('금융소득 허용 한도 산정 불가 (자격 회복 불가)',
+      '<div class="alertbox">' + esc(res.unavailableReason) + '</div>'
+      + '<p class="lead" style="margin-top:10px">금융소득을 줄이거나 조정해도 피부양자 자격을 회복할 수 없어, 유지 가능 금융소득·추가 투자 가능 금액을 계산하지 않습니다.</p>');
+    html += sec('피부양자 요건 체크', checklist(base.checks));
+    html += sec('지역가입자 전환 시 예상 건강보험료 · 장기요양보험료 (참고)', premiumKPIs(base.premium, base.eligible)
+      + '<p class="lead" style="margin-top:10px">현재 입력 기준으로 자격을 잃었을 때를 가정한 참고용 추정치입니다.</p>');
     out.innerHTML = html;
     return;
   }
 
   var fl = base.financialLimit;
-  html += heroResult(base.status, '피부양자 유지 가능 금융소득 · ' + year + '년 기준',
+  html += heroResult(base.eligible ? base.status : 'bad',
+    (base.eligible ? '피부양자 유지 가능 금융소득 · ' : '탈락 · 금융소득 조정으로 자격 회복 가능 · ') + year + '년 기준',
     fmtWonBoth(res.totalLimit),
-    '현재 금융소득 <b>' + fmtWonBoth(res.current) + '</b> · 추가 가능 금융소득 <b>' + fmtWonBoth(res.additional) + '</b>'
+    '상태: <b>' + esc(res.recoveryLabel) + '</b> · 현재 금융소득 <b>' + fmtWonBoth(res.current) + '</b> · 추가 가능 금융소득 <b>' + fmtWonBoth(res.additional) + '</b>'
     + (res.excess > 0 ? ' · 초과 <b>' + fmtWonBoth(res.excess) + '</b>' : '')
-    + ' · ' + (base.eligible ? '현재 금융소득 기준 자격 유지 가능' : '현재 금융소득 기준 자격 미충족'));
+    + ' · ' + (base.eligible ? '현재 금융소득 기준 자격 유지 가능'
+      : (res.recoveryStatus === 'recoverable' ? '현재 금융소득 기준 자격 미충족(초과 금액을 줄이면 회복 가능)' : '현재 금융소득 기준 자격 미충족')));
 
   html += sec('금융소득 한도 요약', kpis([
     { label: '피부양자 유지 가능 금융소득 (총 허용)', value: fmtWon(res.totalLimit), sub: fmtKorWon(res.totalLimit), tone: 'ok' },
@@ -723,37 +827,51 @@ function renderReverse(){
     { label: '초과 금액', value: fmtWon(res.excess), sub: fmtKorWon(res.excess), tone: res.excess > 0 ? 'bad' : '' }
   ]) + '<p class="lead" style="margin-top:12px">' + esc(res.note) + (res.conservative ? ' ' + badge('보수적 합산 적용', 'warn') : '') + '</p>');
 
+  var rZero = res.taxableZero;
   var canInvest = res.additionalInvestmentCapacity !== null;
-  var monthlyRange = res.maxMonthlyDistribution !== null
-    ? ('0원 ~ ' + fmtWon(res.maxMonthlyDistribution) + ' (현재 ' + fmtWon(res.currentMonthlyDistribution) + ' · 추가 ' + fmtWon(res.additionalMonthlyDistribution) + ')')
-    : '분배율·과세비율을 입력하세요';
+  var currentMonthly = res.currentMonthlyDistribution !== null ? fmtWon(res.currentMonthlyDistribution) : '–';
+  var monthlyRangeSub = '현재 월 ' + currentMonthly
+    + (rZero ? '' : (res.additionalMonthlyDistribution !== null ? ' · 추가 ' + fmtWon(res.additionalMonthlyDistribution) : ''));
   html += sec('ETF 투자 가능 금액 · 월 분배금 허용 범위',
     kpis([
-      { label: '추가 투자 가능 금액', value: canInvest ? fmtEok(res.additionalInvestmentCapacity) : '–', sub: canInvest ? fmtWonBoth(res.additionalInvestmentCapacity) : '분배율·과세비율 입력 필요', tone: canInvest ? 'ok' : '' },
-      { label: '총 투자 한도 (평가금액)', value: canInvest ? fmtEok(res.totalInvestmentCapacity) : '–', sub: canInvest ? fmtWonBoth(res.totalInvestmentCapacity) : '–' },
-      { label: '월 분배금 허용 범위 (세전)', value: res.maxMonthlyDistribution !== null ? fmtWon(res.maxMonthlyDistribution) : '–', sub: '현재 월 ' + (res.currentMonthlyDistribution !== null ? fmtWon(res.currentMonthlyDistribution) : '–') + ' · 추가 ' + (res.additionalMonthlyDistribution !== null ? fmtWon(res.additionalMonthlyDistribution) : '–') },
-      { label: '현재 금융소득의 투자금 환산', value: canInvest ? fmtEok(res.currentInvestmentEquivalent) : '–', sub: canInvest ? fmtWonBoth(res.currentInvestmentEquivalent) : '–' }
+      { label: '추가 투자 가능 금액',
+        value: rZero ? '제한 없음' : (canInvest ? fmtEok(res.additionalInvestmentCapacity) : '–'),
+        sub: rZero ? '과세 대상 분배금 비율 0% → 과세 대상 분배금 없음(금융소득 제한 없음)' : (canInvest ? fmtWonBoth(res.additionalInvestmentCapacity) : '분배율·과세비율 입력 필요'),
+        tone: (rZero || canInvest) ? 'ok' : '' },
+      { label: '총 투자 한도 (평가금액)',
+        value: rZero ? '제한 없음' : (canInvest ? fmtEok(res.totalInvestmentCapacity) : '–'),
+        sub: rZero ? '과세 대상 분배금 비율 0% → 제한 없음' : (canInvest ? fmtWonBoth(res.totalInvestmentCapacity) : '–') },
+      { label: '월 분배금 허용 범위 (세전)',
+        value: rZero ? '제한 없음' : (res.maxMonthlyDistribution !== null ? fmtWon(res.maxMonthlyDistribution) : '–'),
+        sub: monthlyRangeSub },
+      { label: '현재 금융소득의 투자금 환산',
+        value: rZero ? '–' : (canInvest ? fmtEok(res.currentInvestmentEquivalent) : '–'),
+        sub: rZero ? '과세 대상 분배금 비율 0% → 환산 대상 아님' : (canInvest ? fmtWonBoth(res.currentInvestmentEquivalent) : '–') }
     ])
-    + '<p class="lead" style="margin-top:12px">계산식: <b>추가 투자 가능 금액 = 추가 가능 금융소득 ÷ (ETF 예상 분배율 ' + fmtNum(res.etfYieldPct, 2) + '% × 과세 대상 분배금 비율 ' + fmtNum(res.taxableRatioPct, 1) + '%)</b>'
-    + (canInvest ? ' = ' + fmtWon(res.additional) + ' ÷ ' + fmtNum(res.etfYieldPct / 100 * res.taxableRatioPct / 100 * 100, 3) + '% = <b>' + fmtWon(res.additionalInvestmentCapacity) + '</b>' : '')
-    + ' · 월 분배금 허용 범위 = 총 허용 한도 ÷ 과세 대상 분배금 비율 ÷ 12</p>'
+    + '<p class="lead" style="margin-top:12px">' + (rZero
+      ? '과세 대상 분배금 비율이 <b>0%</b>이면 ETF 분배금이 금융소득(건강보험 피부양자 판정)에 잡히지 않으므로 <b>추가 투자 금액·월 분배금의 과세상 제한이 없습니다</b>. 기존 금융소득의 월 환산은 연간 ÷ 12로 유지됩니다.'
+      : '계산식: <b>추가 투자 가능 금액 = 추가 가능 금융소득 ÷ (ETF 예상 분배율 ' + fmtNum(res.etfYieldPct, 2) + '% × 과세 대상 분배금 비율 ' + fmtNum(res.taxableRatioPct, 1) + '%)</b>'
+        + (canInvest ? ' = ' + fmtWon(res.additional) + ' ÷ ' + fmtNum(res.etfYieldPct / 100 * res.taxableRatioPct / 100 * 100, 3) + '% = <b>' + fmtWon(res.additionalInvestmentCapacity) + '</b>' : '')
+        + ' · 월 분배금 허용 범위 = 총 허용 한도 ÷ 과세 대상 분배금 비율 ÷ 12. 기존 금융소득(예금이자·일반 배당)은 과세비율과 무관하게 연간 ÷ 12로 환산합니다.')
+    + '</p>'
     + (res.scenarios && res.scenarios.projected
         ? '<h4>추가 투자 ' + fmtWonBoth(addInvest) + ' 반영 시</h4>'
           + kpis([
               { label: '예상 금융소득 (연)', value: fmtEok(res.scenarios.projected.financialIncome), sub: fmtWonBoth(res.scenarios.projected.financialIncome) },
-              { label: '예상 월 분배금 (세전)', value: fmtWon(res.scenarios.projected.monthlyGross), sub: '연 ' + fmtWon(res.scenarios.projected.annualGross) },
+              { label: '예상 월 분배금·이자 (세전)', value: fmtWon(res.scenarios.projected.monthlyGross), sub: '연 ' + fmtWon(res.scenarios.projected.annualGross) },
               { label: '예상 월 건보료 차감', value: fmtWon(res.scenarios.projected.monthlyHealth), sub: res.scenarios.projected.eligible ? '피부양자 유지 → 0원' : '지역가입자 전환 추정', tone: res.scenarios.projected.eligible ? 'ok' : 'bad' },
               { label: '월 실질 현금흐름 (세후·건보료 차감)', value: fmtWon(res.scenarios.projected.monthlyNet), sub: '연 ' + fmtWon(res.scenarios.projected.annualNet), tone: res.scenarios.projected.monthlyNet >= 0 ? 'ok' : 'bad' }
             ])
         : ''));
 
   var sc = res.scenarios;
-  var cashRows = [
-    ['한도 내 최대 (피부양자 유지)',
-      fmtNum(sc.max.monthlyGross), fmtNum(sc.max.monthlyTax), '0', fmtNum(sc.max.monthlyNet), fmtNum(sc.max.annualNet)],
-    ['현재 금융소득 기준 (' + (sc.current.eligible ? '유지' : '탈락') + ')',
-      fmtNum(sc.current.monthlyGross), fmtNum(sc.current.monthlyTax), fmtNum(sc.current.monthlyHealth), fmtNum(sc.current.monthlyNet), fmtNum(sc.current.annualNet)]
-  ];
+  var cashRows = [];
+  if (sc.max){
+    cashRows.push(['한도 내 최대 (피부양자 유지)',
+      fmtNum(sc.max.monthlyGross), fmtNum(sc.max.monthlyTax), '0', fmtNum(sc.max.monthlyNet), fmtNum(sc.max.annualNet)]);
+  }
+  cashRows.push(['현재 금융소득 기준 (' + (sc.current.eligible ? '유지' : '탈락') + ')',
+    fmtNum(sc.current.monthlyGross), fmtNum(sc.current.monthlyTax), fmtNum(sc.current.monthlyHealth), fmtNum(sc.current.monthlyNet), fmtNum(sc.current.annualNet)]);
   if (sc.projected){
     cashRows.push([
       '추가 투자 ' + fmtKorWon(addInvest) + ' 반영 시 (' + (sc.projected.eligible ? '유지' : '탈락') + ')',
@@ -761,20 +879,26 @@ function renderReverse(){
     ]);
   }
   html += sec('건보료 차감 후 실질 현금흐름 (월·연)',
-    table(['시나리오', '월 분배금 세전(원)', '배당소득세(원)', '월 건보료(원)', '월 실질 현금흐름(원)', '연 실질 현금흐름(원)'], cashRows)
-    + '<p class="lead" style="margin-top:10px">실질 현금흐름 = 월 분배금(세전) − 배당소득세(' + fmtNum(res.dividendTaxPct, 1) + '%) − 월 건강보험료·장기요양보험료(지역가입자 전환 시). 피부양자를 유지하는 구간에서는 건보료가 0원입니다.</p>'
-    + (sc.current.monthlyNet < 0 && !sc.current.eligible ? '<p class="lead"><b>현재 금융소득 기준으로는 건보료가 분배금보다 커서 순현금흐름이 마이너스입니다.</b> 한도 이내로 줄이는 것이 유리할 수 있습니다.</p>' : '')
+    table(['시나리오', '월 세전 금융소득·분배금(원)', '배당소득세(원)', '월 건보료(원)', '월 실질 현금흐름(원)', '연 실질 현금흐름(원)'], cashRows)
+    + '<p class="lead" style="margin-top:10px">실질 현금흐름 = 월 세전 금융소득(기존 이자·배당 + ETF 분배금) − 배당소득세(' + fmtNum(res.dividendTaxPct, 1) + '%, 과세 대상 분배금과 기존 금융소득에 적용) − 월 건강보험료·장기요양보험료(지역가입자 전환 시). 피부양자를 유지하는 구간에서는 건보료가 0원입니다.</p>'
+    + (sc.current.monthlyNet < 0 && !sc.current.eligible ? '<p class="lead"><b>현재 금융소득 기준으로는 건보료가 분배금보다 커서 순현금흐름이 마이너스입니다.</b>'
+      + (res.recoveryStatus === 'recoverable' ? ' 한도 이내로 줄이는 것이 유리할 수 있습니다.' : '') + '</p>' : '')
     + '<p class="lead">' + (base.eligible
-      ? '현재 입력한 금융소득 기준으로는 자격을 유지합니다. 위 "한도 내 최대"까지 추가 투자가 가능합니다.'
-      : '현재 입력한 금융소득은 허용 한도를 초과해 지역가입자로 전환될 수 있습니다. 초과 금액 ' + fmtWonBoth(res.excess) + '을 줄이면 자격을 회복할 수 있습니다.') + '</p>'
+      ? (rZero
+          ? '현재 입력한 금융소득 기준으로는 자격을 유지합니다. 과세 대상 분배금 비율이 0%라 추가 투자 금액 제한은 없습니다.'
+          : '현재 입력한 금융소득 기준으로는 자격을 유지합니다. 위 "한도 내 최대"까지 추가 투자가 가능합니다.')
+      : (res.recoveryStatus === 'recoverable'
+          ? '현재 입력한 금융소득은 허용 한도를 초과해 지역가입자로 전환될 수 있습니다. 초과 금액 ' + fmtWonBoth(res.excess) + '을 줄여 금융소득을 총 허용 한도(' + fmtWonBoth(res.totalLimit) + ') 이하로 맞추면 자격을 회복할 수 있습니다.'
+          : '현재 입력한 금융소득은 자격요건을 충족하지 못하며, 금융소득을 조정해도 자격을 회복할 수 없습니다.')) + '</p>'
     + detailsK('rv-calc', '산출 내역·요건 체크·공식 출처 보기',
         checklist(base.checks)
-        + '<h4>지역가입자 전환 시 예상 건보료 산출</h4>' + premiumTable(Object.assign({}, base.premium, { ratesHealthRatePct: R.health.health_rate_pct }))
+        + '<h4>지역가입자 전환 시 예상 건보료 산출</h4>' + premiumTable(base.premium)
         + '<h4>가정</h4>' + sumList([
-            '금융소득(건강보험 피부양자 판정·지역보험료)은 이자·배당 소득 기준이며, 여기서는 ETF 분배금 중 <b>과세 대상 분배금 비율</b>만큼이 금융소득으로 잡힌다고 가정했습니다.',
-            '분배금 세율은 배당소득 원천징수세율(일반계좌 15.4%)을 기본값으로 하며, ISA·연금계좌 등은 세율을 조정해 입력하세요.',
+            '현재 금융소득(예금이자·일반 배당 등)은 이미 금융소득으로 잡히는 금액으로 보고 연간 ÷ 12로 월 환산하며, 신규 ETF 분배금 중 <b>과세 대상 분배금 비율</b>만큼만 금융소득으로 잡힌다고 가정했습니다. 따라서 ETF 과세비율은 기존 금융소득의 월 환산에 영향을 주지 않습니다.',
+            '배당소득세는 (기존 금융소득 + 신규 ETF 분배금 × 과세 대상 분배금 비율) × 입력 세율로 계산했습니다. 분배금 세율은 배당소득 원천징수세율(일반계좌 15.4%)을 기본값으로 하며, ISA·연금계좌 등은 세율을 조정해 입력하세요.',
+            '과세 대상 분배금 비율 0%이면 신규 ETF 분배금은 금융소득·배당소득세 대상에서 제외되어 추가 투자 금액 제한이 없습니다.',
             'ETF 평가금액에는 가격 성장·환율·수수료를 반영하지 않았고, 분배율은 연간 세전 분배금 ÷ 평가금액입니다.',
-            '건보료는 ' + year + '년 지역가입자 기준(7.19%·재산점수·장기요양 포함)이며, 경감·감액·전월세 평가액·주택금융부채 공제는 미반영입니다.'
+            '건보료는 ' + year + '년 지역가입자 기준(' + R.health.health_rate_pct + '%·재산점수·장기요양 ' + R.health.ltc_rate_pct + '% ÷ ' + R.health.health_rate_pct + '% 포함)이며, 경감·감액·전월세 평가액·주택금융부채 공제는 미반영입니다.'
           ])
         + '<h4>공식 출처</h4>' + sourcesList(R.sources)
         + (year === 2027 ? App.statusPills(R, 'health') + App.statusPills(R, 'dependent') : ''),

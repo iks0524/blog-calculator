@@ -63,7 +63,7 @@
     "health_rate_pct": 7.19,
     "ltc_rate_pct": 0.9448,
     "ltc_ratio_pct": 13.14,
-    "ltc_ratio_note": "2026년 11월분부터 노인장기요양보험법 제9조제1항 개정으로 0.9448% ÷ 7.19%를 소수점 다섯째 자리에서 반올림한 13.14%를 적용합니다(1~10월분은 약 13.1405%).",
+    "ltc_ratio_note": "장기요양보험료는 건강보험료 × 장기요양보험료율 0.9448% ÷ 건강보험료율 7.19%로 계산합니다(2026년 11월분부터 법정 반올림 비율은 13.14%, 계산상 약 13.1405%).",
     "point_value": 211.5,
     "min_premium": 20160,
     "max_premium": 4591740,
@@ -87,7 +87,7 @@
     "item_status": {
       "health_rate_pct": {"status": "confirmed", "basis": "국민건강보험법 시행령 제44조제1항(1만분의 719), 공단 2026년도 보험료율 기준 안내"},
       "ltc_rate_pct": {"status": "confirmed", "basis": "노인장기요양보험법 시행령 제4조(100만분의 9,448)"},
-      "ltc_ratio_pct": {"status": "confirmed", "basis": "노인장기요양보험법 제9조제1항 개정(2026년 11월분부터 반올림 13.14%)"},
+      "ltc_ratio_pct": {"status": "confirmed", "basis": "노인장기요양보험법 제9조제1항 개정(2026년 11월분부터 반올림 13.14%) — 계산은 공식 보험료율 0.9448% ÷ 7.19% 사용"},
       "point_value": {"status": "confirmed", "basis": "국민건강보험법 시행령 제44조제2항, 공단 안내(211.5원)"},
       "min_premium": {"status": "confirmed", "basis": "보건복지부고시 제2025-222호 제3조(20,160원)"},
       "max_premium": {"status": "confirmed", "basis": "보건복지부고시 제2025-222호 제2조(4,591,740원)"},

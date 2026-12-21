@@ -149,6 +149,17 @@ class TestWebParity(unittest.TestCase):
             dict(year=2026, relation="sibling", property=180_000_000),
             dict(year=2026, relation="sibling", property=180_000_001),
             dict(year=2026, relation="spouse", publicPension=12_000_000, business=20_000_000, property=300_000_000),
+            dict(year=2026, relation="parent", financial=0, publicPension=21_000_000, property=400_000_000),
+            dict(year=2026, relation="parent", financial=0, publicPension=12_000_000, property=550_000_000),
+            dict(year=2026, relation="parent", financial=0, publicPension=20_000_000, property=400_000_000),
+            dict(year=2026, relation="parent", financial=0, publicPension=20_000_001, property=400_000_000),
+            dict(year=2026, relation="parent", financial=0, publicPension=10_000_000, property=540_000_001),
+            dict(year=2026, relation="parent", financial=0, publicPension=10_000_001, property=900_000_000),
+            dict(year=2026, relation="parent", financial=12_000_000, property=540_000_000),
+            dict(year=2026, relation="parent", financial=12_000_000, property=540_000_001),
+            dict(year=2026, relation="parent", financial=0, property=900_000_000),
+            dict(year=2026, relation="parent", financial=0, property=900_000_001),
+            dict(year=2026, relation="parent", financial=22_000_000, property=400_000_000),
             dict(year=2027, relation="spouse", property=200_000_000),
         ]
         for c in cases:
@@ -157,12 +168,15 @@ class TestWebParity(unittest.TestCase):
                 py = ph.calc_health(*self._py_health_args(c))
                 self.assertEqual(js["eligible"], py["eligible"])
                 self.assertEqual(js["status"], py["status"])
+                self.assertEqual(js["recoveryStatus"], py["recovery_status"])
+                self.assertEqual(js["recoveryLabel"], py["recovery_label"])
                 self.assertEqual(js["incomeOk"], py["income_ok"])
                 self.assertEqual(js["businessOk"], py["business_ok"])
                 self.assertEqual(js["propertyOk"], py["property_ok"])
                 self.assertAlmostEqual(js["incomeTotal"], py["income_total"], places=4)
                 fl_js, fl_py = js["financialLimit"], py["financial_income_limit"]
                 self.assertEqual(fl_js["available"], fl_py["available"])
+                self.assertEqual(fl_js["unavailableCode"], fl_py["unavailable_code"])
                 for k in ("totalLimit", "additional", "excess"):
                     pk = {"totalLimit": "total_limit", "additional": "additional", "excess": "excess"}[k]
                     if fl_py[pk] is None:
@@ -172,6 +186,7 @@ class TestWebParity(unittest.TestCase):
                 p_js, p_py = js["premium"], py["regional_premium"]
                 for k in ("income_premium", "property_premium", "health_premium", "ltc_premium", "total_month", "total_year"):
                     self.assertAlmostEqual(p_js[self._camel(k)], p_py[k], places=4)
+                self.assertAlmostEqual(p_js["ltcEffectiveRatioPct"], p_py["ltc_effective_ratio_pct"], places=10)
 
     @staticmethod
     def _camel(s):
@@ -214,30 +229,84 @@ class TestWebParity(unittest.TestCase):
                  taxable_ratio=50, dividend_tax=15.4, additional_invest=20_000_000),
             dict(financial=12_000_000, public_pension=6_000_000, property_tax_base=400_000_000, etf_yield=12,
                  taxable_ratio=100, dividend_tax=15.4, additional_invest=20_000_000),
+            # 검증 1: 투자금 1억, 분배율 12%, 과세비율 50%, 세율 15.4%
+            dict(financial=0, public_pension=0, property_tax_base=400_000_000, etf_yield=12,
+                 taxable_ratio=50, dividend_tax=15.4, additional_invest=100_000_000),
+            # 검증 3: 기존 금융소득 연 600만(예금이자) + 과세비율 50%
+            dict(financial=6_000_000, public_pension=0, property_tax_base=400_000_000, etf_yield=12,
+                 taxable_ratio=50, dividend_tax=15.4, additional_invest=None),
+            # 검증 3: 과세 대상 비율 0%
+            dict(financial=0, public_pension=0, property_tax_base=400_000_000, etf_yield=12,
+                 taxable_ratio=0, dividend_tax=15.4, additional_invest=100_000_000),
+            # 검증 2: 국민연금 2,100만 → 자격 회복 불가
+            dict(financial=0, public_pension=21_000_000, property_tax_base=400_000_000, etf_yield=12,
+                 taxable_ratio=100, dividend_tax=15.4, additional_invest=None),
+            # 검증 2: 고재산 구간 + 다른 소득 1,200만 → 자격 회복 불가
+            dict(financial=0, public_pension=12_000_000, property_tax_base=550_000_000, etf_yield=12,
+                 taxable_ratio=100, dividend_tax=15.4, additional_invest=None),
+            # 검증 2: 재산 9억 초과 / 사업소득 탈락
+            dict(financial=0, public_pension=0, property_tax_base=950_000_000, etf_yield=12,
+                 taxable_ratio=100, dividend_tax=15.4, additional_invest=None),
+            dict(financial=0, public_pension=0, property_tax_base=400_000_000, etf_yield=12,
+                 taxable_ratio=100, dividend_tax=15.4, additional_invest=None, business=3_000_000, registered=True),
+            # 검증 2: 금융소득 초과 → 회복 가능
+            dict(financial=22_000_000, public_pension=0, property_tax_base=400_000_000, etf_yield=12,
+                 taxable_ratio=100, dividend_tax=15.4, additional_invest=None),
         ]
         for c in rev_cases:
             with self.subTest(reverse=c):
                 js_c = {"year": 2026, "financial": c["financial"], "publicPension": c["public_pension"],
                         "property": c["property_tax_base"], "etfYield": c["etf_yield"],
                         "taxableRatio": c["taxable_ratio"], "dividendTax": c["dividend_tax"],
-                        "additionalInvest": c["additional_invest"]}
+                        "additionalInvest": c["additional_invest"],
+                        "business": c.get("business", 0), "registered": c.get("registered", False)}
                 js = self.js(f"window.BlogCalc.calcFinancialReverse({json.dumps(js_c)}, window.App.rates[2026])")
                 py = ph.calc_financial_reverse(
-                    c["financial"], c["public_pension"], 0, 0, 0, c["property_tax_base"],
+                    c["financial"], c["public_pension"], 0, c.get("business", 0), 0, c["property_tax_base"],
+                    "parent", c.get("registered", False), False,
                     etf_yield_pct=c["etf_yield"], taxable_ratio_pct=c["taxable_ratio"],
                     dividend_tax_pct=c["dividend_tax"], additional_invest=c["additional_invest"],
                 )
+                self.assertEqual(js["limitAvailable"], py["limit_available"])
+                self.assertEqual(js["unavailableCode"], py["unavailable_code"])
+                self.assertEqual(js["recoveryStatus"], py["recovery_status"])
+                self.assertEqual(js["recoveryLabel"], py["recovery_label"])
+                self.assertEqual(js["taxableZero"], py["taxable_zero"])
+                self.assertEqual(js["unlimitedTaxFree"], py["unlimited_tax_free"])
+                if not py["limit_available"]:
+                    self.assertIsNone(js["scenarios"])
+                    self.assertIsNone(js["totalLimit"])
+                    continue
                 self.assertAlmostEqual(js["totalLimit"], py["total_limit"], places=4)
                 self.assertAlmostEqual(js["additional"], py["additional"], places=4)
-                self.assertAlmostEqual(js["additionalInvestmentCapacity"], py["additional_investment_capacity"], places=2)
-                self.assertAlmostEqual(js["maxMonthlyDistribution"], py["max_monthly_distribution"], places=2)
+                self.assertAlmostEqual(js["excess"], py["excess"], places=4)
+                for jk, pk in (("additionalInvestmentCapacity", "additional_investment_capacity"),
+                               ("totalInvestmentCapacity", "total_investment_capacity"),
+                               ("maxMonthlyDistribution", "max_monthly_distribution")):
+                    if py[pk] is None:
+                        self.assertIsNone(js[jk])
+                    else:
+                        self.assertAlmostEqual(js[jk], py[pk], places=2)
+                self.assertAlmostEqual(js["currentMonthlyDistribution"], py["current_monthly_distribution"], places=2)
                 for sc in ("max", "current"):
-                    self.assertAlmostEqual(js["scenarios"][sc]["monthlyNet"], py["scenarios"][sc]["monthly_net"], places=2)
-                    self.assertAlmostEqual(js["scenarios"][sc]["monthlyHealth"], py["scenarios"][sc]["monthly_health"], places=2)
+                    if py["scenarios"][sc] is None:
+                        self.assertIsNone(js["scenarios"][sc])
+                        continue
+                    for jk, pk in (("monthlyGross", "monthly_gross"), ("monthlyTax", "monthly_tax"),
+                                   ("monthlyTaxable", "monthly_taxable"), ("monthlyNet", "monthly_net"),
+                                   ("monthlyHealth", "monthly_health"), ("annualNet", "annual_net")):
+                        self.assertAlmostEqual(js["scenarios"][sc][jk], py["scenarios"][sc][pk], places=2)
+                    self.assertEqual(js["scenarios"][sc]["eligible"], py["scenarios"][sc]["eligible"])
+                self.assertEqual(js["scenarios"]["current"]["eligible"], py["scenarios"]["current"]["eligible"])
                 if py["scenarios"]["projected"]:
-                    self.assertAlmostEqual(js["scenarios"]["projected"]["financialIncome"], py["scenarios"]["projected"]["financial_income"], places=4)
-                    self.assertAlmostEqual(js["scenarios"]["projected"]["monthlyNet"], py["scenarios"]["projected"]["monthly_net"], places=2)
+                    for jk, pk in (("financialIncome", "financial_income"), ("monthlyGross", "monthly_gross"),
+                                   ("monthlyTax", "monthly_tax"), ("monthlyNet", "monthly_net"),
+                                   ("annualNet", "annual_net")):
+                        self.assertAlmostEqual(js["scenarios"]["projected"][jk], py["scenarios"]["projected"][pk], places=2)
                     self.assertEqual(js["scenarios"]["projected"]["eligible"], py["scenarios"]["projected"]["eligible"])
+                    self.assertEqual(js["scenarios"]["projected"]["recoveryStatus"], py["scenarios"]["projected"]["recovery_status"])
+                else:
+                    self.assertIsNone(js["scenarios"]["projected"])
 
     def test_other_calculators_match_python(self):
         # 연금
@@ -314,7 +383,8 @@ class TestWebParity(unittest.TestCase):
         self.setc("h-include-fun", False); self.setv("h-fin", "600만원"); self.setv("h-public", "0")
         self.setv("h-business", "300만원"); self.setc("h-registered", True)
         html = self.render("health", "h-result")
-        self.assertIn("사업소득 요건을 충족하지 못해 금융소득 허용 한도를 표시하지 않습니다", html)
+        self.assertIn("사업소득 요건을 충족하지 못해 금융소득 허용 한도를 산정할 수 없습니다", html)
+        self.assertIn("자격 회복 불가", html)
         self.assertNotIn("총 허용 한도", html)
         # 부부 동반 탈락
         self.setv("hc-public", "600만원"); self.setv("hc-property", "3억")
@@ -323,6 +393,86 @@ class TestWebParity(unittest.TestCase):
         for s in ("272,650", "240,990", "31,660"):
             self.assertIn(s.replace(",", ""), html.replace(",", ""))
         self.assertIn("부부 동반 탈락", html)
+
+    def test_renderers_second_review_cases(self):
+        # ── 금융소득 역산: 검증 1 (투자금 1억·분배율 12%·과세 50%·세율 15.4%) ──
+        self.setv("rv-fin", "0"); self.setv("rv-public", "0"); self.setv("rv-property", "4억")
+        self.setv("rv-business", "0"); self.setv("rv-other", "0"); self.setv("rv-relation", "parent")
+        self.setv("rv-yield", "12"); self.setv("rv-taxable", "50"); self.setv("rv-tax", "15.4")
+        self.setv("rv-add", "1억")
+        self.setc("rv-registered", False); self.setc("rv-rental", False); self.setc("rv-include-fun", False)
+        html = self.render("reverse", "rv-result")
+        plain = html.replace(",", "")
+        for s in ("1,000,000", "77,000", "923,000", "11,076,000"):
+            self.assertIn(s.replace(",", ""), plain)
+        for bad in ("NaN", "undefined", "Infinity"):
+            self.assertNotIn(bad, html)
+
+        # ── 검증 3: 기존 금융소득 연 600만(예금이자) + 과세비율 50% → 현재 월 이자 500,000 유지 ──
+        self.setv("rv-add", ""); self.setv("rv-fin", "600만원")
+        html = self.render("reverse", "rv-result")
+        plain = html.replace(",", "")
+        self.assertIn("500000", plain)
+        self.assertIn("77,000".replace(",", ""), plain)
+        self.assertIn("423000", plain)  # 500,000 − 77,000: 기존 예금이자를 ETF로 환산해 부풀리지 않음
+
+        # ── 검증 3: 과세 대상 비율 0% → 안전 표시(제한 없음) ──
+        self.setv("rv-fin", "0"); self.setv("rv-taxable", "0"); self.setv("rv-add", "1억")
+        html = self.render("reverse", "rv-result")
+        self.assertIn("제한 없음", html)
+        self.assertIn("과세 대상 분배금 비율 0%", html)
+        plain = html.replace(",", "")
+        self.assertIn("1000000", plain)
+        for bad in ("NaN", "undefined", "Infinity"):
+            self.assertNotIn(bad, html)
+
+        # ── 검증 2: 국민연금 2,100만·금융소득 0 → 자격 회복 불가(잘못된 회복 문구 없음) ──
+        self.setv("rv-fin", "0"); self.setv("rv-taxable", "100"); self.setv("rv-add", "")
+        self.setv("rv-public", "2100만원")
+        html = self.render("reverse", "rv-result")
+        self.assertIn("자격 회복 불가", html)
+        self.assertIn("산정 불가", html)
+        self.assertIn("다른 소득", html)
+        self.assertNotIn("줄이면 자격을 회복할 수 있습니다", html)
+        self.assertNotIn("0원을 줄이면", html)
+        self.assertNotIn("총 허용 한도", html)
+        for bad in ("NaN", "undefined", "Infinity"):
+            self.assertNotIn(bad, html)
+
+        # ── 검증 2: 고재산 구간(5.5억) + 다른 소득 1,200만 → 자격 회복 불가 ──
+        self.setv("rv-public", "1200만원"); self.setv("rv-property", "5.5억")
+        html = self.render("reverse", "rv-result")
+        self.assertIn("자격 회복 불가", html)
+        self.assertIn("고재산 구간", html)
+        self.assertNotIn("줄이면 자격을 회복할 수 있습니다", html)
+
+        # ── 검증 2: 금융소득 초과(2,200만) → 탈락(금융소득 조정 회복 가능) ──
+        self.setv("rv-public", "0"); self.setv("rv-property", "4억"); self.setv("rv-fin", "2200만원")
+        html = self.render("reverse", "rv-result")
+        self.assertIn("탈락(금융소득 조정 회복 가능)", html)
+        self.assertIn("2000000", html.replace(",", ""))
+        self.assertIn("회복할 수 있습니다", html)
+
+        # ── 개인 건강보험: 국민연금 2,100만 → 금융소득 허용 한도 산정 불가 ──
+        self.setv("h-fin", "0"); self.setv("h-public", "2100만원"); self.setv("h-property", "4억")
+        self.setv("h-business", "0"); self.setv("h-relation", "parent")
+        self.setc("h-registered", False); self.setc("h-rental", False); self.setc("h-include-fun", False)
+        html = self.render("health", "h-result")
+        self.assertIn("금융소득 허용 한도 산정 불가", html)
+        self.assertIn("자격 회복 불가", html)
+        self.assertNotIn("총 허용 한도", html)
+        for bad in ("NaN", "undefined", "Infinity"):
+            self.assertNotIn(bad, html)
+
+        # ── 장기요양보험료: 공식 보험료율 ÷ (0.9448% ÷ 7.19%) → 94,480 (13.14% 적용 시 94,470) ──
+        self.setv("h-fin", "12000만원"); self.setv("h-public", "0"); self.setv("h-property", "0")
+        html = self.render("health", "h-result")
+        plain = html.replace(",", "")
+        self.assertIn("719000", plain)
+        self.assertIn("94480", plain)
+        self.assertNotIn("94470", plain)
+        self.assertIn("0.9448% ÷ 7.19%", html)
+        self.assertEqual(self.js("__errors"), [])
 
 
 if __name__ == "__main__":

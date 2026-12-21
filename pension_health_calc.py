@@ -19,7 +19,7 @@
 
 기준 데이터는 같은 폴더의 rates-2026.json / rates-2027.json 에서 읽습니다(--year 2026|2027).
 2026년 기준(기준일 2026-12-21)
-- 건강보험료율 7.19%, 장기요양보험료율 0.9448%(2026년 11월분부터 건강보험료의 13.14%),
+- 건강보험료율 7.19%, 장기요양보험료율 0.9448%(장기요양보험료 = 건강보험료 × 0.9448% ÷ 7.19%),
   재산보험료부과점수당 금액 211.5원, 지역가입자 월 보험료 하한 20,160원 / 상한 4,591,740원
 - 보험료는 건강보험료·장기요양보험료 각각 10원 미만 절사
 - 피부양자: 소득 합계 연 2,000만원 이하, 재산세 과세표준 5.4억원 이하
@@ -274,7 +274,7 @@ def calc_regional_premium(assessed_annual: float, property_tax_base: float, rate
     assessed = float(assessed_annual or 0)
     income_monthly = assessed / 12.0
     health_rate = H["health_rate_pct"] / 100.0
-    ltc_ratio = H["ltc_ratio_pct"] / 100.0
+    ltc_rate_over_health = H["ltc_rate_pct"] / H["health_rate_pct"]
     min_premium = H["min_premium"]
     max_premium = H["max_premium"]
     floor_monthly = H["income_floor_monthly"]
@@ -294,7 +294,8 @@ def calc_regional_premium(assessed_annual: float, property_tax_base: float, rate
     property_premium = points * point_value
     health_raw = income_premium + property_premium
     health_premium = floor10(min(max(health_raw, min_premium), max_premium), unit)
-    ltc_premium = floor10(health_premium * ltc_ratio, unit)
+    # 장기요양보험료 = 건강보험료 × 장기요양보험료율 ÷ 건강보험료율 (연도별 JSON의 공식 보험료율 사용) → 10원 미만 절사
+    ltc_premium = floor10(health_premium * ltc_rate_over_health, unit)
     total_month = health_premium + ltc_premium
 
     return {
@@ -312,6 +313,8 @@ def calc_regional_premium(assessed_annual: float, property_tax_base: float, rate
         "health_premium": health_premium,
         "ltc_rate_pct": H["ltc_rate_pct"],
         "ltc_ratio_pct": H["ltc_ratio_pct"],
+        "ltc_effective_ratio_pct": ltc_rate_over_health * 100.0,
+        "health_rate_pct": H["health_rate_pct"],
         "ltc_premium": ltc_premium,
         "total_month": total_month,
         "total_year": total_month * 12.0,
@@ -455,32 +458,44 @@ def calc_health(
     eligible = income_ok and business_ok and property_ok
 
     # ---------- 금융소득 허용 한도: 총 허용 / 현재 / 추가 가능 / 초과 ----------
+    # 금융소득을 조정해도 자격을 회복할 수 없는 경우(사업소득 탈락, 재산 9억 초과·형제자매 1.8억 초과,
+    # 다른 소득만으로 소득기준 초과)는 허용 한도를 '산정 불가'로 처리합니다.
     limit_available = True
     unavailable_reason = None
+    unavailable_code = None
+    unavailable_short = None
     total_limit = None
     additional = None
     excess = None
     limit_note = ""
     if not business_ok:
         limit_available = False
-        unavailable_reason = f"사업소득 요건을 충족하지 못해 금융소득 허용 한도를 표시하지 않습니다. ({business_detail})"
+        unavailable_code = "business"
+        unavailable_short = "사업소득 요건 미충족"
+        unavailable_reason = f"사업소득 요건을 충족하지 못해 금융소득 허용 한도를 산정할 수 없습니다(자격 회복 불가). ({business_detail})"
     elif (relation == "sibling" and prop > D["sibling_property_limit"]) or (
         relation != "sibling" and prop > D["property_limit_high"]
     ):
         limit_available = False
-        unavailable_reason = f"재산요건을 충족하지 못해 금융소득 허용 한도를 표시하지 않습니다. ({property_detail})"
+        unavailable_code = "property"
+        unavailable_short = "형제자매 재산요건 미충족" if relation == "sibling" else "재산 9억원 초과"
+        unavailable_reason = f"재산요건을 충족하지 못해 금융소득 허용 한도를 산정할 수 없습니다(자격 회복 불가). ({property_detail})"
+    elif other_total > income_threshold:
+        limit_available = False
+        unavailable_code = "other_income"
+        unavailable_short = (
+            "다른 소득만으로 고재산 구간 소득기준 초과" if high_property_zone else "다른 소득만으로 소득기준 초과"
+        )
+        threshold_label = "고재산 구간(5.4억 초과~9억 이하) 소득기준" if high_property_zone else "소득기준"
+        unavailable_reason = (
+            f"다른 소득({fmt_won(other_total)})만으로 이미 {threshold_label}({fmt_won(income_threshold)})을 "
+            f"{fmt_won(other_total - income_threshold)} 초과해 금융소득을 조정해도 자격을 회복할 수 없습니다. "
+            "금융소득 허용 한도를 산정할 수 없습니다."
+        )
     else:
         T = income_threshold
         O = other_total
-        if O > T:
-            total_limit = 0.0
-            additional = 0.0
-            excess = financial
-            limit_note = (
-                f"다른 소득({fmt_won(O)})만으로 이미 기준({fmt_won(T)})을 "
-                f"{fmt_won(O - T)} 초과해 금융소득 허용 한도가 0원입니다."
-            )
-        elif include_financial_under_10m:
+        if include_financial_under_10m:
             total_limit = max(0.0, T - O)
             additional = max(0.0, total_limit - financial)
             excess = max(0.0, financial - total_limit)
@@ -548,6 +563,17 @@ def calc_health(
         verdict = "피부양자 요건 미충족(지역가입자 전환 예상)"
         verdict_short = "✕ 탈락 · 지역가입자 전환 예상"
 
+    # ---------- 상태 구분: 정상 / 탈락(금융소득 조정 회복 가능) / 자격 회복 불가 ----------
+    if eligible:
+        recovery_status = "ok"
+        recovery_label = "정상(주의)" if status == "warn" else "정상"
+    elif limit_available:
+        recovery_status = "recoverable"
+        recovery_label = "탈락(금융소득 조정 회복 가능)"
+    else:
+        recovery_status = "unrecoverable"
+        recovery_label = "자격 회복 불가"
+
     return {
         "year": year,
         "relation": relation,
@@ -583,9 +609,13 @@ def calc_health(
         "warn_reasons": warn_reasons,
         "verdict": verdict,
         "verdict_short": verdict_short,
+        "recovery_status": recovery_status,
+        "recovery_label": recovery_label,
         # 금융소득 한도 (총 허용 / 현재 / 추가 가능 / 초과)
         "financial_income_limit": {
             "available": limit_available,
+            "unavailable_code": unavailable_code,
+            "unavailable_short": unavailable_short,
             "unavailable_reason": unavailable_reason,
             "total_limit": total_limit,
             "current": financial,
@@ -741,6 +771,28 @@ def calc_health_couple(
 
 
 # ---------------------------------------------------------------------------
+# 공통 도우미: 개인·부부·역산 계산기가 같은 방식으로 calc_health 입력을 구성
+# ---------------------------------------------------------------------------
+def _health_kwargs(*, financial_income=0, public_pension=0, earned_income=0, business_income=0,
+                   other_income=0, property_tax_base=0, relation="parent", registered=False,
+                   rental_income=False, include_financial_under_10m=False,
+                   disabled_or_veteran=False) -> dict:
+    return {
+        "financial_income": float(financial_income or 0),
+        "public_pension": float(public_pension or 0),
+        "earned_income": float(earned_income or 0),
+        "business_income": float(business_income or 0),
+        "other_income": float(other_income or 0),
+        "property_tax_base": float(property_tax_base or 0),
+        "relation": relation,
+        "registered": bool(registered),
+        "rental_income": bool(rental_income),
+        "include_financial_under_10m": bool(include_financial_under_10m),
+        "disabled_or_veteran": bool(disabled_or_veteran),
+    }
+
+
+# ---------------------------------------------------------------------------
 # 4) 금융소득 역산 계산기
 # ---------------------------------------------------------------------------
 def calc_financial_reverse(
@@ -764,23 +816,35 @@ def calc_financial_reverse(
 ) -> dict:
     if rates is None:
         rates = load_rates(year)
-    base = calc_health(
-        financial_income, public_pension, earned_income, business_income, other_income,
-        property_tax_base, relation, registered, rental_income, include_financial_under_10m,
-        disabled_or_veteran, year, rates,
+    year = int(rates.get("year", year))
+    base_kw = _health_kwargs(
+        financial_income=financial_income,
+        public_pension=public_pension,
+        earned_income=earned_income,
+        business_income=business_income,
+        other_income=other_income,
+        property_tax_base=property_tax_base,
+        relation=relation,
+        registered=registered,
+        rental_income=rental_income,
+        include_financial_under_10m=include_financial_under_10m,
+        disabled_or_veteran=disabled_or_veteran,
     )
+    base = calc_health(**base_kw, year=year, rates=rates)
     y = float(etf_yield_pct) / 100.0
     r = float(taxable_ratio_pct) / 100.0
     tax_rate = float(dividend_tax_pct) / 100.0
     fl = base["financial_income_limit"]
+    taxable_zero = r == 0.0
 
     out = {
-        "year": int(rates.get("year", year)),
+        "year": year,
         "base": base,
         "etf_yield_pct": float(etf_yield_pct),
         "taxable_ratio_pct": float(taxable_ratio_pct),
         "dividend_tax_pct": float(dividend_tax_pct),
         "limit_available": fl["available"],
+        "unavailable_code": fl["unavailable_code"],
         "unavailable_reason": fl["unavailable_reason"],
         "total_limit": fl["total_limit"],
         "current": fl["current"],
@@ -788,6 +852,10 @@ def calc_financial_reverse(
         "excess": fl["excess"],
         "conservative": bool(include_financial_under_10m),
         "note": fl["note"],
+        "taxable_zero": taxable_zero,
+        "unlimited_tax_free": bool(taxable_zero and y > 0),
+        "recovery_status": base["recovery_status"],
+        "recovery_label": base["recovery_label"],
         "additional_invest": additional_invest,
         "total_investment_capacity": None,
         "additional_investment_capacity": None,
@@ -801,6 +869,7 @@ def calc_financial_reverse(
     if not fl["available"]:
         return out
 
+    # 과세 대상 분배금 비율 0%이면 0으로 나누지 않고 '제한 없음' 상태로 둡니다.
     div = y * r
     if div > 0:
         out["total_investment_capacity"] = fl["total_limit"] / div
@@ -809,18 +878,45 @@ def calc_financial_reverse(
     if r > 0:
         out["max_annual_distribution"] = fl["total_limit"] / r
         out["max_monthly_distribution"] = out["max_annual_distribution"] / 12.0
-        out["current_monthly_distribution"] = fl["current"] / r / 12.0
         out["additional_monthly_distribution"] = fl["additional"] / r / 12.0
+    # 기존 금융소득(예금이자·일반 배당 등)의 월 환산은 신규 ETF 과세비율 r과 무관하게 연간 ÷ 12
+    out["current_monthly_distribution"] = fl["current"] / 12.0
 
-    def scenario(fin_income, eligible, premium):
-        monthly_gross = (fin_income / r / 12.0) if r > 0 else 0.0
-        monthly_tax = monthly_gross * tax_rate
-        monthly_health = 0.0 if eligible else premium["total_month"]
+    # 한도 내 최대 시나리오는 실제 피부양자 자격을 재판정(무조건 True로 두지 않음)
+    max_base = calc_health(**dict(base_kw, financial_income=fl["total_limit"]), year=year, rates=rates)
+    if base["eligible"]:
+        out["recovery_status"] = "ok"
+        out["recovery_label"] = "정상(주의)" if base["status"] == "warn" else "정상"
+    elif max_base["eligible"]:
+        out["recovery_status"] = "recoverable"
+        out["recovery_label"] = "탈락(금융소득 조정 회복 가능)"
+    else:
+        out["recovery_status"] = "unrecoverable"
+        out["recovery_label"] = "자격 회복 불가"
+
+    def scenario(existing_annual: float, etf_gross_annual: float, health_res: dict) -> dict:
+        """기존 금융소득(existing_annual)과 신규 ETF 세전 분배금(etf_gross_annual)을 분리한 월 현금흐름.
+
+        배당소득세 = (기존 금융소득 + 신규 ETF 분배금 × 과세 대상 비율 r) × 세율.
+        기존 금융소득의 월 환산은 r과 무관하게 연간 ÷ 12.
+        """
+        monthly_existing = existing_annual / 12.0
+        monthly_etf_gross = etf_gross_annual / 12.0
+        monthly_gross = monthly_existing + monthly_etf_gross
+        monthly_taxable = monthly_existing + etf_gross_annual * r / 12.0
+        monthly_tax = monthly_taxable * tax_rate
+        eligible = bool(health_res["eligible"])
+        monthly_health = 0.0 if eligible else health_res["regional_premium"]["total_month"]
         monthly_net = monthly_gross - monthly_tax - monthly_health
         return {
-            "financial_income": fin_income,
+            "financial_income": existing_annual + etf_gross_annual * r,
             "eligible": eligible,
+            "recovery_status": health_res["recovery_status"],
+            "recovery_label": health_res["recovery_label"],
+            "monthly_existing": monthly_existing,
+            "monthly_etf_gross": monthly_etf_gross,
             "monthly_gross": monthly_gross,
+            "monthly_taxable": monthly_taxable,
             "monthly_tax": monthly_tax,
             "monthly_health": monthly_health,
             "monthly_net": monthly_net,
@@ -830,20 +926,21 @@ def calc_financial_reverse(
             "annual_net": monthly_net * 12.0,
         }
 
-    max_sc = scenario(fl["total_limit"], True, None)
-    cur_sc = scenario(fl["current"], base["eligible"], base["regional_premium"])
+    max_sc = None
+    if r > 0:
+        max_sc = scenario(0.0, fl["total_limit"] / r, max_base)
+        max_sc["status"] = max_base["status"]
+    cur_sc = scenario(fl["current"], 0.0, base)
     cur_sc["excess"] = fl["excess"]
     cur_sc["status"] = base["status"]
+    cur_sc["eligible"] = base["eligible"]
 
     proj_sc = None
     if additional_invest is not None and float(additional_invest) > 0:
-        projected_fin = fl["current"] + float(additional_invest) * y * r
-        proj_base = calc_health(
-            projected_fin, public_pension, earned_income, business_income, other_income,
-            property_tax_base, relation, registered, rental_income, include_financial_under_10m,
-            disabled_or_veteran, year, rates,
-        )
-        proj_sc = scenario(projected_fin, proj_base["eligible"], proj_base["regional_premium"])
+        etf_gross_annual = float(additional_invest) * y
+        projected_fin = fl["current"] + etf_gross_annual * r
+        proj_base = calc_health(**dict(base_kw, financial_income=projected_fin), year=year, rates=rates)
+        proj_sc = scenario(fl["current"], etf_gross_annual, proj_base)
         proj_sc["additional_invest"] = float(additional_invest)
         proj_sc["excess"] = proj_base["financial_income_limit"]["excess"]
         proj_sc["status"] = proj_base["status"]
@@ -925,7 +1022,7 @@ def run_health(args) -> int:
         ["⑤ 재산등급·점수", f"{rp['property_grade']}등급 / {rp['property_points']}점", f"점수 × {rates['health']['point_value']}원"],
         ["⑥ 재산분 보험료", fmt_num(rp["property_premium"]) + "원", "⑤ × 점수당 금액"],
         ["⑦ 건강보험료 (③+⑥)", fmt_num(rp["health_premium"]) + "원", f"합계 {rp['health_raw']:,.1f}원 → 10원 미만 절사 · 하한 {fmt_num(rp['min_premium'])}원 / 상한 {fmt_num(rp['max_premium'])}원"],
-        ["⑧ 장기요양보험료", fmt_num(rp["ltc_premium"]) + "원", f"⑦ × {rp['ltc_ratio_pct']}% ({rp['ltc_rate_pct']}% ÷ {rates['health']['health_rate_pct']}% 반올림) → 10원 미만 절사"],
+        ["⑧ 장기요양보험료", fmt_num(rp["ltc_premium"]) + "원", f"⑦ × 장기요양보험료율 {rp['ltc_rate_pct']}% ÷ 건강보험료율 {rates['health']['health_rate_pct']}% (약 {rp['ltc_effective_ratio_pct']:.4f}%) → 10원 미만 절사"],
         ["⑨ 월 합계 (⑦+⑧)", fmt_num(rp["total_month"]) + "원", fmt_eok(rp["total_month"])],
         ["⑩ 연간 합계 (⑨ × 12)", fmt_num(rp["total_year"]) + "원", f"약 {fmt_eok(rp['total_year'])}"],
     ]
@@ -941,8 +1038,8 @@ def run_health(args) -> int:
     print("  · 금융소득 1,000만원 이하 미합산은 시행규칙 제44조① 단서에 따른 것으로, 공단 실무·해석에")
     print("    따라 달라질 수 있습니다. 경계값은 --include-financial-under-10m 로 보수적 계산 후 공단에 확인하세요.")
     print("  · 공적연금은 피부양자 소득 판정에 100% 반영되지만, 지역보험료 소득월액에서는 50%만 반영됩니다.")
-    print("  · 건강보험료·장기요양보험료는 각각 10원 미만 절사하며, 2026년 11월분부터 장기요양보험료는")
-    print("    건강보험료의 13.14%(0.9448% ÷ 7.19% 반올림)입니다.")
+    print("  · 건강보험료·장기요양보험료는 각각 10원 미만 절사하며, 장기요양보험료는")
+    print("    건강보험료 × 장기요양보험료율 0.9448% ÷ 건강보험료율 7.19%로 계산합니다(반올림 비율 13.14%).")
     print("  · 사적연금(연금저축·IRP) 수령액과 ISA 운용수익은 현행 실무상 미반영(제도 변경 논의 있음)입니다.")
     print("  · 전월세 평가액, 주택금융부채 공제, 경감·감액은 반영하지 않은 간이 계산입니다.")
     print("  · 실제 자격과 보험료는 국민건강보험공단(1577-1000)에서 확인하세요.")
@@ -1010,14 +1107,21 @@ def run_reverse(args) -> int:
     print(f"금융소득 역산 계산기 ({res['year']}년 기준)  |  상한가와 무한루프")
     print("=" * 78)
     if not res["limit_available"]:
+        print(f"  · 상태: {res['recovery_label']} — 금융소득 허용 한도 산정 불가")
         print(f"  · {res['unavailable_reason']}")
         return 0
+    print(f"  · 상태: {res['recovery_label']}")
     print(f"  · 피부양자 유지 가능 금융소득(총 허용): {fmt_num(res['total_limit'])}원")
     print(f"  · 현재 금융소득: {fmt_num(res['current'])}원 / 추가 가능 금융소득: {fmt_num(res['additional'])}원 / 초과: {fmt_num(res['excess'])}원")
-    print(f"  · 추가 투자 가능 금액: {fmt_num(res['additional_investment_capacity'] or 0)}원 (총 투자 한도 {fmt_num(res['total_investment_capacity'] or 0)}원)")
-    print(f"  · 월 분배금 허용 범위(세전): 0원 ~ {fmt_num(res['max_monthly_distribution'] or 0)}원 (현재 {fmt_num(res['current_monthly_distribution'] or 0)}원)")
+    if res["taxable_zero"]:
+        print("  · 추가 투자 가능 금액: 제한 없음 (과세 대상 분배금 비율 0% → 과세 대상 분배금 없음)")
+        print(f"  · 월 분배금 허용 범위(세전): 제한 없음 (현재 월 {fmt_num(res['current_monthly_distribution'])}원)")
+    else:
+        print(f"  · 추가 투자 가능 금액: {fmt_num(res['additional_investment_capacity'])}원 (총 투자 한도 {fmt_num(res['total_investment_capacity'])}원)")
+        print(f"  · 월 분배금 허용 범위(세전): 0원 ~ {fmt_num(res['max_monthly_distribution'])}원 (현재 월 {fmt_num(res['current_monthly_distribution'])}원)")
     sc = res["scenarios"]
-    print(f"  · 한도 내 최대 월 실질 현금흐름: {fmt_num(sc['max']['monthly_net'])}원 (연 {fmt_num(sc['max']['annual_net'])}원)")
+    if sc.get("max"):
+        print(f"  · 한도 내 최대 월 실질 현금흐름: {fmt_num(sc['max']['monthly_net'])}원 (연 {fmt_num(sc['max']['annual_net'])}원)")
     print(f"  · 현재 기준 월 실질 현금흐름: {fmt_num(sc['current']['monthly_net'])}원 (건보료 {fmt_num(sc['current']['monthly_health'])}원, {'유지' if sc['current']['eligible'] else '탈락'})")
     if sc.get("projected"):
         p = sc["projected"]

@@ -351,6 +351,7 @@ function register(name, mod){
 function runRender(names){
   if (!names) names = Object.keys(App.modules);
   if (typeof names === 'string') names = [names];
+  updatePreviews();
   for (var i = 0; i < names.length; i++){
     var m = App.modules[names[i]];
     if (m && typeof m.render === 'function'){

@@ -3,7 +3,7 @@
 'use strict';
 var App = window.App;
 var $ = App.$, esc = App.esc;
-var fmtNum = App.fmt.num, fmtWon = App.fmt.won, fmtEok = App.fmt.eok, fmtWonBoth = App.fmt.wonBoth;
+var fmtNum = App.fmt.num, fmtWon = App.fmt.won, fmtEok = App.fmt.eok, fmtKorWon = App.fmt.korWon, fmtWonBoth = App.fmt.wonBoth;
 var pct = App.fmt.pct, signedPct = App.fmt.signedPct, signedPctPoint = App.fmt.signedPctPoint, shares = App.fmt.shares, trimNum = App.fmt.trimNum;
 var readMoney = App.parse.readMoney, readNum = App.parse.readNum, readOptMoney = App.parse.readOptMoney, readOptNum = App.parse.readOptNum;
 var table = App.ui.table, kpis = App.ui.kpis, sec = App.ui.sec, sumList = App.ui.sumList, showError = App.ui.showError, clearError = App.ui.clearError, sourcesList = App.ui.sourcesList;
@@ -177,7 +177,7 @@ function renderStock(){
     var comp0 = val.composite;
     var tone0 = comp0.position === '저평가 구간' ? 'ok' : (comp0.position === '고평가 구간' ? 'bad' : 'warn');
     html += heroResult(tone0, '종합 적정주가 범위 · 현재 주가 ' + fmtWonBoth(price),
-      fmtWon(comp0.fairAvg) + ' (' + fmtEok(comp0.fairAvg) + ' 기준 평균)',
+      fmtWon(comp0.fairAvg) + ' (' + fmtKorWon(comp0.fairAvg) + ' 기준 평균)',
       '적정 범위 <b>' + fmtWonBoth(comp0.low) + ' ~ ' + fmtWonBoth(comp0.high) + '</b> · 현재 주가 <b>' + esc(comp0.position) + '</b> · 기준 평균 대비 ' + signedPct(comp0.upsideToAvgPct, 1));
   } else {
     html += heroResult('warn', '적정주가 계산 · 현재 주가 ' + fmtWon(price), '입력값 확인',

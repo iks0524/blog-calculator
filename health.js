@@ -209,6 +209,7 @@ function calcHealth(o, ratesInput){
   var ev = H.income_eval;
   var assessedAnnual = publicPension * ev.public_pension + earned * ev.earned + business * ev.business + other * ev.other + financialCounted * ev.financial;
   var premium = calcRegionalPremium(assessedAnnual, property, H);
+  premium.year = year;
 
   // ---------- 상태(색상) 판정 ----------
   var warnReasons = [];
@@ -338,6 +339,7 @@ function calcHealthCouple(o, ratesInput){
   var assessedBoth = A.premium.assessedIncomeAnnual + B.premium.assessedIncomeAnnual;
   var propertyBoth = pA.property + pB.property;
   var householdPremium = calcRegionalPremium(assessedBoth, propertyBoth, H);
+  householdPremium.year = year;
 
   var bothDrop = !aEligible && !bEligible;
   var anyDrop = !aEligible || !bEligible;
@@ -507,15 +509,17 @@ function readHealthInputs(prefix){
 }
 
 function premiumTable(p){
+  var yr = App.yearRates(p.year || App.getYear());
+  var pointValue = (yr && yr.health && yr.health.point_value) || 211.5;
   var rows = [
     ['① 연간 평가소득', fmtNum(p.assessedIncomeAnnual) + '원', '연금·근로 50% + 사업·기타·금융 100%'],
     ['② 소득월액 (① ÷ 12)', fmtNum(p.incomeMonthly) + '원', ''],
     ['③ 소득분 보험료', fmtNum(p.incomePremium) + '원', p.incomePremiumNote],
     ['④ 재산 과세표준', fmtNum(p.propertyTaxBase) + '원', '− ' + fmtNum(p.propertyDeduction) + '원 공제 = ' + fmtNum(p.netProperty) + '원'],
-    ['⑤ 재산등급·점수', p.propertyGrade + '등급 / ' + p.propertyPoints + '점', '시행령 별표 4 · 점수 × 211.5원'],
-    ['⑥ 재산분 보험료', fmtNum(p.propertyPremium) + '원', '⑤ × 211.5원'],
+    ['⑤ 재산등급·점수', p.propertyGrade + '등급 / ' + p.propertyPoints + '점', '시행령 별표 4 · 점수 × ' + pointValue + '원'],
+    ['⑥ 재산분 보험료', fmtNum(p.propertyPremium) + '원', '⑤ × ' + pointValue + '원'],
     ['⑦ 건강보험료 (③+⑥)', fmtNum(p.healthPremium) + '원', '합계 ' + fmtNum(p.healthRaw, 1) + '원 → 10원 미만 절사 · 하한 ' + fmtNum(p.minPremium) + '원 / 상한 ' + fmtNum(p.maxPremium) + '원'],
-    ['⑧ 장기요양보험료', fmtNum(p.ltcPremium) + '원', '⑦ × ' + p.ltcRatioPct + '% (연간 ' + p.ltcRatePct + '% ÷ ' + fmtNum(p.ratesHealthRatePct || 7.19, 2) + '% 반올림) → 10원 미만 절사'],
+    ['⑧ 장기요양보험료', fmtNum(p.ltcPremium) + '원', '⑦ × ' + p.ltcRatioPct + '% (장기요양보험료율 ' + p.ltcRatePct + '% ÷ ' + fmtNum(p.ratesHealthRatePct || 7.19, 2) + '% 반올림) → 10원 미만 절사'],
     ['⑨ 월 합계 (⑦+⑧)', fmtNum(p.totalMonth) + '원', fmtKorWon(p.totalMonth)],
     ['⑩ 연간 합계 (⑨×12)', fmtNum(p.totalYear) + '원', fmtWonBoth(p.totalYear)]
   ];
@@ -556,13 +560,16 @@ function renderHealth(){
   html += heroResult(res.status, '피부양자 자격 판정 · ' + year + '년 기준', res.verdictShort, subHtml);
 
   // 금융소득 한도
+  function limitKpi(label, v, extra, tone){
+    return { label: label, value: fmtWon(v), sub: fmtKorWon(v) + (extra || ''), tone: tone || '' };
+  }
   html += sec('금융소득 한도 (총 허용 / 현재 / 추가 가능 / 초과)',
     fl.available
       ? kpis([
-          { label: '총 허용 한도', value: fmtEok(fl.totalLimit), sub: fmtWonBoth(fl.totalLimit), tone: 'ok' },
-          { label: '현재 금융소득', value: fmtEok(fl.current), sub: fmtWonBoth(fl.current) + (res.financialIncluded ? ' · 합산됨' : ' · 합산 제외') },
-          { label: '추가 가능 금액', value: fmtEok(fl.additional), sub: fmtWonBoth(fl.additional), tone: fl.additional > 0 ? 'ok' : 'warn' },
-          { label: '초과 금액', value: fmtEok(fl.excess), sub: fmtWonBoth(fl.excess), tone: fl.excess > 0 ? 'bad' : '' }
+          limitKpi('총 허용 한도', fl.totalLimit, '', 'ok'),
+          limitKpi('현재 금융소득', fl.current, res.financialIncluded ? ' · 합산됨' : ' · 합산 제외'),
+          limitKpi('추가 가능 금액', fl.additional, '', fl.additional > 0 ? 'ok' : 'warn'),
+          limitKpi('초과 금액', fl.excess, '', fl.excess > 0 ? 'bad' : '')
         ])
         + '<p class="lead" style="margin-top:12px">' + esc(fl.note) + (fl.conservative ? ' ' + badge('보수적 합산 적용', 'warn') : '') + '</p>'
       : '<div class="alertbox">' + esc(fl.unavailableReason) + '</div>'
@@ -710,10 +717,10 @@ function renderReverse(){
     + ' · ' + (base.eligible ? '현재 금융소득 기준 자격 유지 가능' : '현재 금융소득 기준 자격 미충족'));
 
   html += sec('금융소득 한도 요약', kpis([
-    { label: '피부양자 유지 가능 금융소득 (총 허용)', value: fmtEok(res.totalLimit), sub: fmtWonBoth(res.totalLimit), tone: 'ok' },
-    { label: '현재 금융소득', value: fmtEok(res.current), sub: fmtWonBoth(res.current) + (base.financialIncluded ? ' · 합산됨' : ' · 합산 제외') },
-    { label: '추가 가능 금융소득', value: fmtEok(res.additional), sub: fmtWonBoth(res.additional), tone: res.additional > 0 ? 'ok' : 'warn' },
-    { label: '초과 금액', value: fmtEok(res.excess), sub: fmtWonBoth(res.excess), tone: res.excess > 0 ? 'bad' : '' }
+    { label: '피부양자 유지 가능 금융소득 (총 허용)', value: fmtWon(res.totalLimit), sub: fmtKorWon(res.totalLimit), tone: 'ok' },
+    { label: '현재 금융소득', value: fmtWon(res.current), sub: fmtKorWon(res.current) + (base.financialIncluded ? ' · 합산됨' : ' · 합산 제외') },
+    { label: '추가 가능 금융소득', value: fmtWon(res.additional), sub: fmtKorWon(res.additional), tone: res.additional > 0 ? 'ok' : 'warn' },
+    { label: '초과 금액', value: fmtWon(res.excess), sub: fmtKorWon(res.excess), tone: res.excess > 0 ? 'bad' : '' }
   ]) + '<p class="lead" style="margin-top:12px">' + esc(res.note) + (res.conservative ? ' ' + badge('보수적 합산 적용', 'warn') : '') + '</p>');
 
   var canInvest = res.additionalInvestmentCapacity !== null;
@@ -838,7 +845,7 @@ function init(){
         $('hc-public').value = '600만원'; $('hc-property').value = '3억';
         $('hs-public').value = '2,100만원'; $('hs-property').value = '2억';
       } else if (p === 'property-drop'){
-        $('hc-fin').value = '900만원'; $('hc-property').value = '6억';
+        $('hc-fin').value = '1,200만원'; $('hc-property').value = '6억';
         $('hs-fin').value = '600만원'; $('hs-property').value = '2억';
       } else if (p === 'both-keep'){
         $('hc-public').value = '600만원'; $('hc-fin').value = '900만원'; $('hc-property').value = '4억';

@@ -68,10 +68,10 @@ function renderPension(){
   var res = calcPension({ basis: $('p-basis').value, income: income, pension: pension, irp: irp, isa: isa, year: year }, R);
 
   var html = '';
-  html += heroResult('ok', '연금계좌 세액공제 (' + year + '년 귀속) · ' + res.basisLabel + ' ' + fmtWon(res.income),
+  html += heroResult('ok', '연금계좌 세액공제 (' + year + '년 귀속) · ' + res.basisLabel + ' ' + fmtWonBoth(res.income),
     fmtWon(res.creditTotal),
     fmtKorWon(res.creditTotal) + ' · 공제율 <b>' + fmtNum(res.ratePct, 1) + '%</b> (지방소득세 포함) · 공제 대상 ' + fmtWonBoth(res.eligibleTotal)
-    + ' · ' + fmtEok(res.threshold) + ' 이하 ' + (res.low ? '적용' : '초과'));
+    + ' · ' + fmtKorWon(res.threshold) + ' 이하 ' + (res.low ? '적용' : '초과'));
 
   html += sec('핵심 요약', kpis([
     { label: '공제율', value: fmtNum(res.ratePct, 1) + '%', sub: '소득세 ' + fmtNum(res.rateIncomePct, 0) + '% + 지방소득세 ' + fmtNum(res.rateLocalPct, 1) + '%', tone: 'ok' },

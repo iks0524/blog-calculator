@@ -112,40 +112,125 @@ class TestPensionHealth(unittest.TestCase):
         res = ph.calc_health(12_000_000, 0, 0, 0, 0, 400_000_000, "spouse", False, False, False)
         self.assertTrue(res["eligible"])
         self.assertAlmostEqual(res["income_total"], 12_000_000)
+        # 총 허용 한도는 2,000만원, 현재 1,200만원, 추가 가능 800만원
         self.assertAlmostEqual(res["max_financial_income_for_dependent"], 20_000_000)
+        self.assertAlmostEqual(res["financial_income_limit"]["total_limit"], 20_000_000)
+        self.assertAlmostEqual(res["financial_income_limit"]["current"], 12_000_000)
+        self.assertAlmostEqual(res["financial_income_limit"]["additional"], 8_000_000)
+        self.assertAlmostEqual(res["financial_income_limit"]["excess"], 0)
 
     def test_health_financial_threshold_cliff(self):
         # 금융소득 900만(≤1,000만) → 합산 제외 → 연금 1,500만과 합쳐도 소득 1,500만 통과
         res = ph.calc_health(9_000_000, 15_000_000, 0, 0, 0, 400_000_000, "parent", False, False, False)
         self.assertTrue(res["eligible"])
         self.assertAlmostEqual(res["income_total"], 15_000_000)
+        # 다른 소득 여유 500만원 < 1,000만원 → 금융소득 1,000만원까지는 미합산으로 허용
         self.assertAlmostEqual(res["max_financial_income_for_dependent"], 10_000_000)
+        self.assertAlmostEqual(res["financial_income_limit"]["additional"], 1_000_000)
+        self.assertAlmostEqual(res["financial_income_limit"]["excess"], 0)
         # 금융소득 1,100만(>1,000만) → 전액 합산 → 2,600만 → 탈락
         res2 = ph.calc_health(11_000_000, 15_000_000, 0, 0, 0, 400_000_000, "parent", False, False, False)
         self.assertFalse(res2["eligible"])
         self.assertAlmostEqual(res2["income_total"], 26_000_000)
+        self.assertAlmostEqual(res2["financial_income_limit"]["total_limit"], 10_000_000)
+        self.assertAlmostEqual(res2["financial_income_limit"]["excess"], 1_000_000)
+        self.assertAlmostEqual(res2["financial_income_limit"]["additional"], 0)
 
     def test_health_high_property_zone(self):
         # 재산 5.5억 → 소득 1,000만원 이하 필요
         res = ph.calc_health(12_000_000, 0, 0, 0, 0, 550_000_000, "spouse", False, False, False)
         self.assertFalse(res["eligible"])
+        self.assertEqual(res["status"], "bad")
         res2 = ph.calc_health(9_000_000, 0, 0, 0, 0, 550_000_000, "spouse", False, False, False)
         self.assertTrue(res2["eligible"])  # 900만 ≤ 1,000만 → 합산 제외
+        self.assertEqual(res2["status"], "warn")  # 고재산 구간 → 주의
         res3 = ph.calc_health(11_000_000, 0, 0, 0, 0, 550_000_000, "spouse", False, False, False)
         self.assertFalse(res3["eligible"])  # 1,100만 > 1,000만 → 전액 합산 → 1,000만 초과
-        # 보수적 가정에서도 900만은 1,000만 이하라 통과
+        # 보수적 가정에서도 900만은 1,000만 이하라 통과(총 허용 한도 1,000만원)
         res4 = ph.calc_health(9_000_000, 0, 0, 0, 0, 550_000_000, "spouse", False, False, True)
         self.assertTrue(res4["eligible"])
+        self.assertAlmostEqual(res4["financial_income_limit"]["total_limit"], 10_000_000)
+        self.assertAlmostEqual(res4["financial_income_limit"]["additional"], 1_000_000)
         # 일반 재산 구간: 연금 1,500만 + 금융 900만 → 기본(금융 미합산) 통과 / 보수적(2,400만) 탈락
         res5 = ph.calc_health(9_000_000, 15_000_000, 0, 0, 0, 400_000_000, "spouse", False, False, False)
         self.assertTrue(res5["eligible"])
         res6 = ph.calc_health(9_000_000, 15_000_000, 0, 0, 0, 400_000_000, "spouse", False, False, True)
         self.assertFalse(res6["eligible"])
+        self.assertAlmostEqual(res6["financial_income_limit"]["total_limit"], 5_000_000)
+        self.assertAlmostEqual(res6["financial_income_limit"]["excess"], 4_000_000)
+
+    def test_financial_limit_required_example(self):
+        # 검증 예시: 국민연금 600만 + 금융소득 1,200만 → 총 허용 1,400만, 추가 가능 200만, 초과 0
+        res = ph.calc_health(12_000_000, 6_000_000, 0, 0, 0, 400_000_000, "parent", False, False, False)
+        self.assertTrue(res["eligible"])
+        fl = res["financial_income_limit"]
+        self.assertTrue(fl["available"])
+        self.assertAlmostEqual(fl["total_limit"], 14_000_000)
+        self.assertAlmostEqual(fl["current"], 12_000_000)
+        self.assertAlmostEqual(fl["additional"], 2_000_000)
+        self.assertAlmostEqual(fl["excess"], 0)
+        self.assertEqual(res["status"], "ok")
+
+    def test_conservative_option_required_example(self):
+        # 검증 예시: 국민연금 1,800만 + 금융 900만 + 보수적 합산 → 총 허용 200만, 초과 700만
+        res = ph.calc_health(9_000_000, 18_000_000, 0, 0, 0, 400_000_000, "parent", False, False, True)
+        self.assertFalse(res["eligible"])
+        fl = res["financial_income_limit"]
+        self.assertTrue(fl["conservative"])
+        self.assertAlmostEqual(fl["total_limit"], 2_000_000)
+        self.assertAlmostEqual(fl["current"], 9_000_000)
+        self.assertAlmostEqual(fl["additional"], 0)
+        self.assertAlmostEqual(fl["excess"], 7_000_000)
+        self.assertIn("보수적", fl["note"])
+
+    def test_business_failure_hides_financial_limit(self):
+        # 사업자등록 + 사업소득 → 사업소득 요건 미충족 → 금융소득 허용 한도 미표시(None)
+        res = ph.calc_health(6_000_000, 0, 0, 3_000_000, 0, 400_000_000, "spouse", True, False, False)
+        self.assertFalse(res["eligible"])
+        self.assertFalse(res["business_ok"])
+        fl = res["financial_income_limit"]
+        self.assertFalse(fl["available"])
+        self.assertIsNone(fl["total_limit"])
+        self.assertIsNone(fl["additional"])
+        self.assertIsNone(fl["excess"])
+        self.assertIsNone(res["max_financial_income_for_dependent"])
+        self.assertIn("사업소득 요건", fl["unavailable_reason"])
+        # 주택임대소득도 동일
+        res2 = ph.calc_health(0, 0, 0, 0, 0, 400_000_000, "spouse", False, True, False)
+        self.assertFalse(res2["financial_income_limit"]["available"])
+        # 미등록 사업소득 500만원 초과도 동일
+        res3 = ph.calc_health(0, 0, 0, 5_000_001, 0, 400_000_000, "spouse", False, False, False)
+        self.assertFalse(res3["financial_income_limit"]["available"])
+
+    def test_business_exception_disabled_or_veteran(self):
+        # 사업자등록 + 사업소득 300만 + 장애인 → 500만원 이하 예외로 충족
+        res = ph.calc_health(0, 0, 0, 3_000_000, 0, 400_000_000, "spouse", True, False, False, True)
+        self.assertTrue(res["business_ok"])
+        self.assertTrue(res["business_exception"])
+        self.assertTrue(res["eligible"])
+        self.assertEqual(res["status"], "warn")
+        self.assertTrue(res["financial_income_limit"]["available"])
+        # 사업소득 500만원은 충족, 501만원은 미충족
+        res2 = ph.calc_health(0, 0, 0, 5_000_000, 0, 400_000_000, "spouse", True, False, False, True)
+        self.assertTrue(res2["business_ok"])
+        res3 = ph.calc_health(0, 0, 0, 5_000_001, 0, 400_000_000, "spouse", True, False, False, True)
+        self.assertFalse(res3["business_ok"])
+        # 장애인이 아니면 사업자등록자 사업소득은 1원도 불가, 미등록은 500만원 이하 허용
+        res4 = ph.calc_health(0, 0, 0, 3_000_000, 0, 400_000_000, "spouse", True, False, False, False)
+        self.assertFalse(res4["business_ok"])
+        res5 = ph.calc_health(0, 0, 0, 5_000_000, 0, 400_000_000, "spouse", False, False, False)
+        self.assertTrue(res5["business_ok"])
+        res6 = ph.calc_health(0, 0, 0, 5_000_000, 0, 400_000_000, "spouse", False, False, False, True)
+        self.assertTrue(res6["business_ok"])
+        # 주택임대소득이 있으면 장애인 예외도 적용하지 않음(공단 실무)
+        res7 = ph.calc_health(0, 0, 0, 3_000_000, 0, 400_000_000, "spouse", False, True, False, True)
+        self.assertFalse(res7["business_ok"])
 
     def test_health_property_over_9eok(self):
         res = ph.calc_health(0, 0, 0, 0, 0, 950_000_000, "spouse", False, False, False)
         self.assertFalse(res["eligible"])
         self.assertIsNone(res["max_financial_income_for_dependent"])
+        self.assertFalse(res["financial_income_limit"]["available"])
 
     def test_health_sibling_property(self):
         res = ph.calc_health(0, 0, 0, 0, 0, 200_000_000, "sibling", False, False, False)
@@ -169,9 +254,13 @@ class TestPensionHealth(unittest.TestCase):
         self.assertEqual(rp["property_points"], 681)
         self.assertAlmostEqual(rp["property_premium"], 681 * 211.5, places=4)
         self.assertAlmostEqual(rp["income_premium"], 20_160, places=4)
-        expected_health = 20_160 + 681 * 211.5
-        self.assertAlmostEqual(rp["health_premium"], expected_health, places=4)
-        self.assertAlmostEqual(rp["ltc_premium"], expected_health * 0.9448 / 7.19, places=4)
+        # 20,160 + 144,031.5 = 164,191.5 → 10원 미만 절사 164,190원
+        self.assertEqual(rp["health_premium"], 164_190)
+        # 장기요양: 2026년 11월분부터 13.14% 적용, 10원 미만 절사
+        # 164,190 × 0.1314 = 21,574.566 → 21,570원
+        self.assertEqual(rp["ltc_premium"], 21_570)
+        self.assertEqual(rp["total_month"], 185_760)
+        self.assertEqual(rp["total_year"], 2_229_120)
 
     def test_regional_premium_income_50pct(self):
         # 공적연금 1,200만 → 50% = 600만 평가 → 소득월액 50만 → 50만 × 7.19% = 35,950원
@@ -181,6 +270,174 @@ class TestPensionHealth(unittest.TestCase):
         self.assertAlmostEqual(rp["income_monthly"], 500_000, places=4)
         self.assertAlmostEqual(rp["income_premium"], 500_000 * 0.0719, places=4)
         self.assertAlmostEqual(rp["property_premium"], 0, places=4)
+        self.assertEqual(rp["health_premium"], 35_950)
+        self.assertEqual(rp["ltc_premium"], 4_720)  # 35,950 × 0.1314 = 4,723.83 → 10원 미만 절사
+        self.assertEqual(rp["total_month"], 40_670)
+
+    def test_regional_premium_2026_official_examples(self):
+        # 예시 1: 소득·재산 없음 → 건강보험료 20,160원, 장기요양 2,640원, 합계 22,800원
+        res = ph.calc_health(0, 0, 0, 0, 0, 0, "spouse", False, False, False)
+        rp = res["regional_premium"]
+        self.assertEqual(rp["health_premium"], 20_160)
+        self.assertEqual(rp["ltc_premium"], 2_640)
+        self.assertEqual(rp["total_month"], 22_800)
+        # 예시 2: 금융소득 1,200만 + 재산 과세표준 2억 → 164,740 / 21,640 / 186,380
+        res2 = ph.calc_health(12_000_000, 0, 0, 0, 0, 200_000_000, "spouse", False, False, False)
+        rp2 = res2["regional_premium"]
+        self.assertEqual(rp2["property_grade"], 18)
+        self.assertEqual(rp2["property_points"], 439)
+        self.assertEqual(rp2["health_premium"], 164_740)
+        self.assertEqual(rp2["ltc_premium"], 21_640)
+        self.assertEqual(rp2["total_month"], 186_380)
+        # 예시 3: 소득 없음 + 재산 과세표준 2억 → 113,000 / 14,840 / 127,840
+        res3 = ph.calc_health(0, 0, 0, 0, 0, 200_000_000, "spouse", False, False, False)
+        rp3 = res3["regional_premium"]
+        self.assertEqual(rp3["health_premium"], 113_000)
+        self.assertEqual(rp3["ltc_premium"], 14_840)
+        self.assertEqual(rp3["total_month"], 127_840)
+        # 예시 4: 사업소득 2,000만 + 공적연금 1,200만 + 재산 과세표준 3억 → 279,720 / 36,750 / 316,470
+        res4 = ph.calc_health(0, 12_000_000, 0, 20_000_000, 0, 300_000_000, "spouse", False, False, False)
+        rp4 = res4["regional_premium"]
+        self.assertEqual(rp4["health_premium"], 279_720)
+        self.assertEqual(rp4["ltc_premium"], 36_750)
+        self.assertEqual(rp4["total_month"], 316_470)
+
+    def test_regional_premium_boundaries(self):
+        # 소득월액 정확히 28만원 → 하한 20,160원 적용 (280,000 × 7.19% = 20,132 < 20,160)
+        res = ph.calc_health(0, 6_720_000, 0, 0, 0, 0, "spouse", False, False, False)
+        rp = res["regional_premium"]
+        self.assertAlmostEqual(rp["income_monthly"], 280_000, places=4)
+        self.assertEqual(rp["income_premium"], 20_160)
+        # 28만원 초과(280,001원) → 280,001 × 7.19% = 20,132.07 → 재산 없음 → 하한 20,160 적용
+        res2 = ph.calc_health(0, 6_720_024, 0, 0, 0, 0, "spouse", False, False, False)
+        self.assertEqual(res2["regional_premium"]["health_premium"], 20_160)
+        # 과세표준 정확히 1억원 → 공제 후 0원 → 재산분 0
+        res3 = ph.calc_health(0, 0, 0, 0, 0, 100_000_000, "spouse", False, False, False)
+        self.assertEqual(res3["regional_premium"]["property_grade"], 0)
+        self.assertEqual(res3["regional_premium"]["health_premium"], 20_160)
+        # 1억원 + 1원 → 1등급 22점 → 재산분 4,653원
+        res4 = ph.calc_health(0, 0, 0, 0, 0, 100_000_001, "spouse", False, False, False)
+        self.assertEqual(res4["regional_premium"]["property_grade"], 1)
+        self.assertEqual(res4["regional_premium"]["health_premium"], 24_810)  # 20,160+4,653=24,813 → 24,810
+
+    def test_years_and_warn_status(self):
+        # 2026년 확정값
+        r26 = ph.load_rates(2026)
+        self.assertEqual(r26["health"]["health_rate_pct"], 7.19)
+        self.assertEqual(r26["health"]["ltc_rate_pct"], 0.9448)
+        self.assertEqual(r26["health"]["ltc_ratio_pct"], 13.14)
+        self.assertEqual(r26["health"]["point_value"], 211.5)
+        self.assertEqual(r26["health"]["min_premium"], 20_160)
+        self.assertEqual(r26["health"]["max_premium"], 4_591_740)
+        # 2027년: 건강보험료율·부과점수당 금액 확정(동결), 장기요양 0.9994%·13.90% 의결, 상·하한 미확정
+        r27 = ph.load_rates(2027)
+        self.assertEqual(r27["health"]["health_rate_pct"], 7.19)
+        self.assertEqual(r27["health"]["point_value"], 211.5)
+        self.assertEqual(r27["health"]["ltc_rate_pct"], 0.9994)
+        self.assertEqual(r27["health"]["ltc_ratio_pct"], 13.90)
+        self.assertEqual(r27["health"]["item_status"]["health_rate_pct"]["status"], "confirmed")
+        self.assertEqual(r27["health"]["item_status"]["ltc_rate_pct"]["status"], "decided")
+        self.assertEqual(r27["health"]["item_status"]["min_premium"]["status"], "unconfirmed")
+        # 2027년 계산: 소득 0, 재산 2억 → 113,000 / 15,700 (113,000 × 13.90% = 15,707 → 절사)
+        res27 = ph.calc_health(0, 0, 0, 0, 0, 200_000_000, "spouse", False, False, False, False, 2027)
+        self.assertEqual(res27["year"], 2027)
+        self.assertEqual(res27["regional_premium"]["health_premium"], 113_000)
+        self.assertEqual(res27["regional_premium"]["ltc_premium"], 15_700)
+        self.assertEqual(res27["regional_premium"]["total_month"], 128_700)
+
+    def test_couple_calculator(self):
+        # 예시 1: 배우자 공적연금 2,100만(>2,000만) → 부부 동반 탈락 + 동일 세대 합산 보험료
+        a = dict(public_pension=6_000_000, financial_income=9_000_000, property_tax_base=300_000_000)
+        b = dict(public_pension=21_000_000, property_tax_base=200_000_000)
+        res = ph.calc_health_couple(a, b)
+        self.assertFalse(res["shared_income_ok"])
+        self.assertFalse(res["a_eligible"])
+        self.assertFalse(res["b_eligible"])
+        self.assertTrue(res["both_drop"])
+        self.assertIn("동반 탈락", res["shared_income_reason"])
+        hp = res["household_premium"]
+        # 평가소득 = 본인 300만(연금 600만×50%) + 배우자 1,050만(2,100만×50%) = 1,350만
+        self.assertAlmostEqual(hp["assessed_income_annual"], 13_500_000)
+        # 재산 합계 5억 → 공제 후 4억 → 31등급 757점 → 160,105.5원
+        self.assertEqual(hp["property_grade"], 31)
+        self.assertEqual(hp["property_points"], 757)
+        # 1,125,000 × 7.19% = 80,887.5 + 160,105.5 = 240,993 → 240,990 / LTC 31,660 / 합계 272,650
+        self.assertEqual(hp["health_premium"], 240_990)
+        self.assertEqual(hp["ltc_premium"], 31_660)
+        self.assertEqual(hp["total_month"], 272_650)
+        self.assertEqual(res["actual_premium"]["total_month"], 272_650)
+        self.assertEqual(res["status"], "bad")
+        # 예시 2: 본인만 재산요건 미충족(재산 6억·금융 1,200만 → 소득 1,200만 > 1,000만) → 본인만 탈락
+        a2 = dict(financial_income=12_000_000, property_tax_base=600_000_000)
+        b2 = dict(financial_income=6_000_000, property_tax_base=200_000_000)
+        res2 = ph.calc_health_couple(a2, b2)
+        self.assertTrue(res2["shared_income_ok"])
+        self.assertFalse(res2["a_eligible"])
+        self.assertTrue(res2["b_eligible"])
+        self.assertFalse(res2["both_drop"])
+        self.assertEqual(res2["actual_premium"]["total_month"], res2["a"]["regional_premium"]["total_month"])
+        # 본인: 12M/12×7.19%=71,900 + 6억→공제 5억 33등급 812점 171,738 = 243,638 → 243,630 / LTC 32,010 / 275,640
+        self.assertEqual(res2["actual_premium"]["health_premium"], 243_630)
+        self.assertEqual(res2["actual_premium"]["ltc_premium"], 32_010)
+        self.assertEqual(res2["actual_premium"]["total_month"], 275_640)
+        # 예시 3: 부부 모두 유지 → 전환 시 참고용 부부 합산 세대 보험료
+        a3 = dict(public_pension=6_000_000, financial_income=9_000_000, property_tax_base=400_000_000)
+        b3 = dict(public_pension=6_000_000, financial_income=9_000_000, property_tax_base=200_000_000)
+        res3 = ph.calc_health_couple(a3, b3)
+        self.assertTrue(res3["a_eligible"] and res3["b_eligible"])
+        self.assertFalse(res3["any_drop"])
+        self.assertEqual(res3["household_premium"]["assessed_income_annual"], 6_000_000)
+        # 재산 6억 → 공제 5억 → 33등급 812점 → 171,738; 35,950 + 171,738 = 207,688 → 207,680 / LTC 27,280 / 234,960
+        self.assertEqual(res3["household_premium"]["health_premium"], 207_680)
+        self.assertEqual(res3["household_premium"]["ltc_premium"], 27_280)
+        self.assertEqual(res3["household_premium"]["total_month"], 234_960)
+        # 부부 동반 탈락은 재산요건이 아니라 소득요건 때문임을 명시
+        a4 = dict(public_pension=6_000_000)
+        b4 = dict(business_income=3_000_000, registered=True)
+        res4 = ph.calc_health_couple(a4, b4)
+        self.assertFalse(res4["shared_income_ok"])
+        self.assertFalse(res4["a_eligible"] and res4["b_eligible"])
+
+    def test_financial_reverse_calculator(self):
+        # 연금 600만 + 현재 금융 1,200만 + 재산 4억, 분배율 12%, 과세비율 100%, 세율 15.4%
+        res = ph.calc_financial_reverse(
+            financial_income=12_000_000, public_pension=6_000_000, property_tax_base=400_000_000,
+            etf_yield_pct=12, taxable_ratio_pct=100, dividend_tax_pct=15.4,
+        )
+        self.assertTrue(res["limit_available"])
+        self.assertAlmostEqual(res["total_limit"], 14_000_000)
+        self.assertAlmostEqual(res["additional"], 2_000_000)
+        self.assertAlmostEqual(res["max_monthly_distribution"], 14_000_000 / 12)
+        self.assertAlmostEqual(res["current_monthly_distribution"], 1_000_000)
+        self.assertAlmostEqual(res["additional_investment_capacity"], 2_000_000 / 0.12)
+        self.assertAlmostEqual(res["total_investment_capacity"], 14_000_000 / 0.12)
+        sc = res["scenarios"]
+        self.assertAlmostEqual(sc["max"]["monthly_net"], 14_000_000 / 12 * (1 - 0.154))
+        self.assertTrue(sc["current"]["eligible"])
+        self.assertAlmostEqual(sc["current"]["monthly_net"], 1_000_000 * 0.846)
+        self.assertEqual(sc["current"]["monthly_health"], 0)
+        # 과세 대상 분배금 비율 50% → 허용 분배금·투자 한도 2배
+        res2 = ph.calc_financial_reverse(
+            financial_income=12_000_000, public_pension=6_000_000, property_tax_base=400_000_000,
+            etf_yield_pct=12, taxable_ratio_pct=50, dividend_tax_pct=15.4,
+        )
+        self.assertAlmostEqual(res2["max_monthly_distribution"], 14_000_000 / 0.5 / 12)
+        self.assertAlmostEqual(res2["additional_investment_capacity"], 2_000_000 / (0.12 * 0.5))
+        # 추가 투자 2,000만원 → 금융소득 1,440만(한도 1,400만 초과) → 지역가입자 전환·건보료 차감
+        res3 = ph.calc_financial_reverse(
+            financial_income=12_000_000, public_pension=6_000_000, property_tax_base=400_000_000,
+            etf_yield_pct=12, taxable_ratio_pct=100, dividend_tax_pct=15.4,
+            additional_invest=20_000_000,
+        )
+        p = res3["scenarios"]["projected"]
+        self.assertFalse(p["eligible"])
+        self.assertAlmostEqual(p["financial_income"], 14_400_000)
+        self.assertEqual(p["monthly_health"], 280_900)  # 248,280 + 32,620
+        self.assertAlmostEqual(p["monthly_net"], 1_200_000 - 184_800 - 280_900)
+        # 한도 산정 불가(사업자등록+사업소득) 시
+        res4 = ph.calc_financial_reverse(business_income=3_000_000, registered=True)
+        self.assertFalse(res4["limit_available"])
+        self.assertIsNone(res4["scenarios"])
 
     def test_property_points_boundaries(self):
         self.assertEqual(ph.property_points(0), (0, 0))

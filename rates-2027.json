@@ -1,0 +1,203 @@
+{
+  "year": 2027,
+  "basis_date": "2026-12-21",
+  "last_updated": "2026-12-21",
+  "status": "mixed",
+  "status_note": "2027년 기준은 확정된 항목과 미확정 항목이 섞여 있습니다. 미확정 항목은 2026년 기준을 유지한다는 가정으로 계산하며, 화면에 항목별 상태를 표시합니다. 최종 확인일 2026-12-21.",
+  "status_summary": {
+    "confirmed": [
+      "건강보험료율 7.19% (2026-09-08 제15차 건정심 의결, 2026년과 동결)",
+      "지역가입자 재산보험료부과점수당 금액 211.5원 (2026-09-08 건정심 의결, 동결)",
+      "피부양자 소득·재산 기준(연 2,000만원, 사업소득 연 500만원 예외, 재산 과표 5.4억·9억원) 현행 유지 — 바꾼다는 결정 없음(물가 연동 개정안은 국회 계류 중)"
+    ],
+    "decided": [
+      "장기요양보험료율 0.9994% (2026-10-30 제5차 장기요양위원회 의결, 2026년 0.9448% 대비 5.78% 인상)",
+      "건강보험료 대비 장기요양보험료 비율 13.90% (0.9994% ÷ 7.19% 반올림) — 시행령 개정 확인 필요"
+    ],
+    "unconfirmed": [
+      "지역가입자 월별 건강보험료 상·하한 고시 (2027년 고시 미발표 — 2026년 고시값 20,160원 / 4,591,740원 가정)",
+      "재산등급별 점수표(시행령 별표 4) — 2026년 기준 유지 가정",
+      "소득월액 28만원 이하 하한 기준·재산 기본공제 1억원 — 현행 유지 가정",
+      "연금계좌 세액공제 한도·공제율 — 2026년 세제개편안 국회 심의 중, 현행 유지 가정",
+      "취득세 세율·다주택 중과, DSR 스트레스 금리의 구체 수치, 배당소득세율 — 현행 유지 가정(DSR은 2027년 상반기 운영방안만 확정: 수도권 3%·3단계, 지방 0.75%·2단계 2027-06-30까지)"
+    ]
+  },
+  "sources": [
+    {
+      "label": "보건복지부, 2027년도 건강보험료율 7.19% 동결·재산보험료부과점수당 211.5원 결정 (2026-09-08 제15차 건정심, 보도자료·현장앨범)",
+      "url": "https://mohw.go.kr/gallery.es?act=view&bid=0003&list_no=380402&mid=a10605040000"
+    },
+    {
+      "label": "대한민국 정책브리핑, 제15차 건강보험정책심의위원회 결과 브리핑 (2026-09-08)",
+      "url": "https://www.korea.kr/briefing/policyBriefingView.do?newsId=156780681"
+    },
+    {
+      "label": "연합뉴스, 내년 건강보험료 안 오른다…보험료율 7.19%로 동결 (2026-09-08)",
+      "url": "https://www.yna.co.kr/view/AKR20260908089851530"
+    },
+    {
+      "label": "보건복지부, 2026년 제5차 장기요양위원회 (2026-10-30): 2027년도 장기요양보험료율 0.9994%, 건강보험료 대비 13.90% 의결 — 보도자료·시행령 개정 확인 필요",
+      "url": "https://www.mohw.go.kr/"
+    },
+    {
+      "label": "금융위원회, 2027년 상반기 스트레스 DSR 운영방안 (2026-12-10): 수도권·규제지역 3%·3단계 유지, 지방 0.75%·2단계 2027-06-30까지 연장. 구체적 스트레스 금리 수치는 2026년 12월 말 은행연합회 고시 예정",
+      "url": "https://www.fsc.go.kr/"
+    },
+    {
+      "label": "국민건강보험법 시행규칙 제2조·별표 1의2 (피부양자 소득·재산요건, 2026-09-28 시행): 2027년 기준 변경 결정 없음. 소득기준 물가 연동 개정안은 국회 계류 중",
+      "url": "https://www.nhis.or.kr/nhis/policy/wbhada07400m01.do"
+    },
+    {
+      "label": "보건복지부고시 제2025-222호 (2026-01-01 시행): 2027년 상·하한 고시는 미발표, 2026년 값으로 가정",
+      "url": "https://www.law.go.kr/admRulInfoP.do?admRulSeq=2100000270472"
+    },
+    {
+      "label": "소득세법 제59조의3 (연금계좌세액공제): 2027년 적용 변경은 미확정, 현행 유지 가정",
+      "url": "https://www.law.go.kr/LSW/lsLinkCommonInfo.do?lsJoLnkSeq=1021863203"
+    },
+    {
+      "label": "지방세법 제11조·제13조의2·시행령 제28조의5: 2027년 적용 변경은 미확정, 현행 유지 가정",
+      "url": "https://www.law.go.kr/LSW/lsLinkCommonInfo.do?chrClsCd=010202&lsJoLnkSeq=1031175317"
+    }
+  ],
+  "health": {
+    "status": "mixed",
+    "health_rate_pct": 7.19,
+    "ltc_rate_pct": 0.9994,
+    "ltc_ratio_pct": 13.90,
+    "ltc_ratio_note": "2027년 장기요양보험료율 0.9994%(2026-10-30 제5차 장기요양위원회 의결). 건강보험료 대비 비율은 0.9994% ÷ 7.19% = 13.90%. 시행령 개정 확인이 필요합니다.",
+    "point_value": 211.5,
+    "min_premium": 20160,
+    "max_premium": 4591740,
+    "income_floor_monthly": 280000,
+    "property_deduction": 100000000,
+    "property_last_points": 2341,
+    "property_grades": [
+      [450, 22], [900, 44], [1350, 66], [1800, 97], [2250, 122], [2700, 146], [3150, 171], [3600, 195], [4050, 219], [4500, 244],
+      [5020, 268], [5590, 294], [6220, 320], [6930, 344], [7710, 365], [8590, 386], [9570, 412], [10700, 439], [11900, 465], [13300, 490],
+      [14800, 516], [16400, 535], [18300, 559], [20400, 586], [22700, 611], [25300, 637], [28100, 659], [31300, 681], [34900, 706], [38800, 731],
+      [43200, 757], [48100, 785], [53600, 812], [59700, 841], [66500, 881], [74000, 921], [82400, 961], [91800, 1001], [103000, 1041], [114000, 1091],
+      [127000, 1141], [142000, 1191], [158000, 1241], [176000, 1291], [196000, 1341], [218000, 1391], [242000, 1451], [270000, 1511], [300000, 1571], [330000, 1641],
+      [363000, 1711], [399300, 1781], [439230, 1851], [483153, 1921], [531468, 1991], [584615, 2061], [643077, 2131], [707385, 2201], [778124, 2271]
+    ],
+    "rounding_unit": 10,
+    "rounding_rule": "현행과 같이 건강보험료·장기요양보험료 각각 10원 미만 절사 가정(국고금관리법 제47조 등).",
+    "automobile_insurance": false,
+    "automobile_note": "자동차 보험료는 2024년 2월분부터 폐지되어 계산에 포함하지 않습니다.",
+    "income_eval": {"public_pension": 0.5, "earned": 0.5, "business": 1.0, "other": 1.0, "financial": 1.0},
+    "income_eval_note": "지역가입자 소득월액: 연금·근로 50%, 사업·기타·이자·배당 100%(현행 유지 가정).",
+    "item_status": {
+      "health_rate_pct": {"status": "confirmed", "basis": "2026-09-08 제15차 건정심 의결(7.19% 동결)"},
+      "ltc_rate_pct": {"status": "decided", "basis": "2026-10-30 제5차 장기요양위원회 의결(0.9994%) — 시행령 개정 확인 필요"},
+      "ltc_ratio_pct": {"status": "decided", "basis": "0.9994% ÷ 7.19% 반올림 = 13.90%(의결)"},
+      "point_value": {"status": "confirmed", "basis": "2026-09-08 제15차 건정심 의결(211.5원 동결)"},
+      "min_premium": {"status": "unconfirmed", "basis": "2027년 고시 미발표 — 2026년 고시(20,160원) 가정"},
+      "max_premium": {"status": "unconfirmed", "basis": "2027년 고시 미발표 — 2026년 고시(4,591,740원) 가정"},
+      "income_floor_monthly": {"status": "unconfirmed", "basis": "현행 유지 가정(28만원 이하)"},
+      "property_deduction": {"status": "unconfirmed", "basis": "현행 유지 가정(1억원 공제)"},
+      "property_grades": {"status": "unconfirmed", "basis": "현행 유지 가정(2026년 시행령 별표 4)"},
+      "rounding_unit": {"status": "unconfirmed", "basis": "현행 유지 가정(10원 미만 절사)"}
+    }
+  },
+  "dependent": {
+    "status": "mixed",
+    "income_limit": 20000000,
+    "income_limit_high_property": 10000000,
+    "property_limit": 540000000,
+    "property_limit_high": 900000000,
+    "sibling_property_limit": 180000000,
+    "financial_threshold": 10000000,
+    "business_exception_limit": 5000000,
+    "spouse_both_income_required": true,
+    "source_note": "2027년 기준 변경 결정은 없습니다(현행 유지 가정). 소득기준 물가 연동 개정안·일용근로소득 반영안은 국회·정부 논의 중으로 아직 확정되지 않았습니다.",
+    "business_exception_note": "사업소득이 없어야 하나, ①사업자등록이 없는 경우(주택임대소득 제외) ②등록 장애인 ③국가유공자 등 상이등급 판정자 ④보훈보상대상자 상이등급 판정자는 사업소득 합계 연 500만원 이하면 사업소득이 없는 것으로 봅니다(현행 유지 가정).",
+    "item_status": {
+      "income_limit": {"status": "unconfirmed", "basis": "현행 유지 예정(개정안 국회 계류 중)"},
+      "income_limit_high_property": {"status": "unconfirmed", "basis": "현행 유지 예정"},
+      "property_limit": {"status": "unconfirmed", "basis": "현행 유지 예정"},
+      "property_limit_high": {"status": "unconfirmed", "basis": "현행 유지 예정"},
+      "sibling_property_limit": {"status": "unconfirmed", "basis": "현행 유지 예정"},
+      "financial_threshold": {"status": "unconfirmed", "basis": "현행 유지 예정"},
+      "business_exception_limit": {"status": "unconfirmed", "basis": "현행 유지 예정"}
+    }
+  },
+  "pension": {
+    "status": "unconfirmed",
+    "sub_limit": 6000000,
+    "total_limit": 9000000,
+    "paid_limit": 18000000,
+    "isa_transfer_rate": 0.10,
+    "isa_transfer_cap": 3000000,
+    "salary_threshold_low": 55000000,
+    "total_income_threshold_low": 45000000,
+    "rate_low_pct": 16.5,
+    "rate_high_pct": 13.2,
+    "income_tax_low_pct": 15.0,
+    "income_tax_high_pct": 12.0,
+    "local_tax_low_pct": 1.5,
+    "local_tax_high_pct": 1.2,
+    "source_note": "2027년 연금계좌 세액공제 변경은 미확정(2026년 세제개편안 국회 심의 중). 2026년 기준을 유지한다는 가정으로 계산합니다.",
+    "item_status": {
+      "pension_credit": {"status": "unconfirmed", "basis": "현행 유지 가정 — 2026년 세제개편안 국회 심의 중"}
+    }
+  },
+  "dsr": {
+    "status": "mixed",
+    "metro_stress_rate": 0.0300,
+    "local_stress_rate": 0.0150,
+    "local_apply_ratio": 0.50,
+    "metro_type_ratios": {
+      "mixed": [[0.30, 0.80], [0.50, 0.60], [0.70, 0.40], [1e9, 0.0]],
+      "periodic": [[0.30, 0.40], [0.50, 0.30], [0.70, 0.20], [1e9, 0.0]]
+    },
+    "local_type_ratios": {
+      "mixed": [[0.30, 0.60], [0.50, 0.40], [0.70, 0.20], [1e9, 0.0]],
+      "periodic": [[0.30, 0.30], [0.50, 0.20], [0.70, 0.10], [1e9, 0.0]]
+    },
+    "note": "2027년 상반기(2027-01-01~06-30) 운영방안 확정(금융위원회 2026-12-10): 수도권·규제지역 주담대 3%·3단계 유지, 지방 비규제지역 주담대 1.5%×50%=0.75%·2단계 유지. 구체적 스트레스 금리 수치는 2026년 12월 말 은행연합회 고시 예정이므로 위 값은 2026년 하반기 기준 가정입니다.",
+    "item_status": {
+      "stress_dsr_2027h1": {"status": "decided", "basis": "금융위원회 2027년 상반기 스트레스 DSR 운영방안(2026-12-10) — 스트레스 금리 수치는 은행연합회 2026년 12월 말 고시 예정"}
+    }
+  },
+  "acquisition": {
+    "status": "unconfirmed",
+    "basic_bracket_1": 600000000,
+    "basic_bracket_2": 900000000,
+    "basic_rate_low_pct": 1.0,
+    "basic_rate_high_pct": 3.0,
+    "mid_multiplier": 0.6666666666666666,
+    "mid_minus": 3.0,
+    "adjust_2_rate_pct": 8.0,
+    "adjust_3_rate_pct": 12.0,
+    "non_adjust_3_rate_pct": 8.0,
+    "non_adjust_4_rate_pct": 12.0,
+    "corporate_rate_pct": 12.0,
+    "edu_basic_ratio": 0.10,
+    "edu_mid_pct": 0.4,
+    "farm_basic_pct": 0.2,
+    "farm_mid_pct": 0.6,
+    "farm_high_pct": 1.0,
+    "temporary2_years": 3,
+    "temporary2_both_adjust_years": 2,
+    "note": "2027년 취득세 세율·중과 변경은 미확정(현행 지방세법 유지 가정). 실제 취득 전 관할 지자체·세무 전문가 확인이 필요합니다.",
+    "item_status": {
+      "acquisition_2027": {"status": "unconfirmed", "basis": "현행 유지 가정 — 2027년 변경 미확정"}
+    }
+  },
+  "stock": {
+    "status": "unconfirmed",
+    "default_tax_rate_pct": 15.4,
+    "note": "2027년 배당소득세율 변경은 미확정(현행 15.4% 유지 가정).",
+    "item_status": {
+      "dividend_tax_2027": {"status": "unconfirmed", "basis": "현행 유지 가정"}
+    }
+  },
+  "covered_call": {
+    "status": "unconfirmed",
+    "default_tax_rate_pct": 15.4,
+    "note": "2027년 분배금 과세 변경은 미확정(현행 15.4% 유지 가정).",
+    "item_status": {
+      "distribution_tax_2027": {"status": "unconfirmed", "basis": "현행 유지 가정"}
+    }
+  }
+}

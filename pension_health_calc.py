@@ -1,20 +1,33 @@
 #!/usr/bin/env python3
 """연금 세액공제 & 은퇴 후 건보료 시뮬레이터 (상한가와 무한루프, 2026년 기준).
 
-두 가지 하위 명령을 제공합니다.
-
+하위 명령:
 1) pension : 연금저축·IRP·ISA 만기 전환 세액공제 계산
    python3 pension_health_calc.py pension --salary 5000만원 --pension 600만원 --irp 300만원
 
-2) health : 피부양자 자격 체크 + 지역가입자 예상 월 건보료 간이 산출
+2) health  : 피부양자 자격 체크 + 금융소득 허용 한도 + 지역가입자 예상 월 건보료
    python3 pension_health_calc.py health --financial-income 1200만원 \\
        --public-pension 600만원 --property-tax-base 4억
 
-2026년 기준(기준일 2026-12-19) 주요 수치
-- 건강보험료율 7.19%, 장기요양보험료율 0.9448%, 재산보험료부과점수당 금액 211.5원
-- 지역가입자 월 보험료 하한 20,160원 / 상한 4,591,740원
+3) couple  : 부부 피부양자 동반 탈락 판정 + 동일 세대 지역가입자 보험료
+   python3 pension_health_calc.py couple --a-public 600만원 --a-property 3억 \\
+       --b-public 2100만원 --b-property 2억
+
+4) reverse : 금융소득 역산(유지 가능 금융소득·추가 투자 가능 금액·월 분배금·실질 현금흐름)
+   python3 pension_health_calc.py reverse --public-pension 600만원 --financial-income 1200만원 \\
+       --property-tax-base 4억 --etf-yield 12 --taxable-ratio 100
+
+기준 데이터는 같은 폴더의 rates-2026.json / rates-2027.json 에서 읽습니다(--year 2026|2027).
+2026년 기준(기준일 2026-12-21)
+- 건강보험료율 7.19%, 장기요양보험료율 0.9448%(2026년 11월분부터 건강보험료의 13.14%),
+  재산보험료부과점수당 금액 211.5원, 지역가입자 월 보험료 하한 20,160원 / 상한 4,591,740원
+- 보험료는 건강보험료·장기요양보험료 각각 10원 미만 절사
 - 피부양자: 소득 합계 연 2,000만원 이하, 재산세 과세표준 5.4억원 이하
   (5.4억 초과~9억 이하이면 소득 1,000만원 이하), 형제자매는 재산 1.8억원 이하
+- 사업소득 예외: 사업자등록이 없는 경우(주택임대소득 제외), 등록 장애인,
+  국가유공자·보훈보상대상자 상이자는 사업소득 연 500만원 이하이면 사업소득이 없는 것으로 봄
+- 기혼 피부양자 후보는 부부 모두 소득요건 충족 필요(시행규칙 별표 1의2 제1호 라목)
+- 금융소득 1,000만원 초과 시 전액 합산(이하 미합산, 시행규칙 제44조① 단서)
 - 연금계좌 세액공제: 연금저축 600만원, 연금저축+IRP 합산 900만원,
   공제율 16.5%(총급여 5,500만원 이하) / 13.2%(초과) — 지방소득세 포함
 - ISA 만기 전환 추가 공제: 전환금액의 10%, 최대 300만원
@@ -25,6 +38,9 @@
 from __future__ import annotations
 
 import argparse
+import json
+import math
+import os
 import sys
 
 from calc_common import (
@@ -38,63 +54,80 @@ from calc_common import (
     render_table,
 )
 
-# ---------------------------------------------------------------------------
-# 2026년 기준 상수
-# ---------------------------------------------------------------------------
+_HERE = os.path.dirname(os.path.abspath(__file__))
+_RATE_CACHE: dict[int, dict] = {}
+
+
+def load_rates(year: int = 2026) -> dict:
+    """rates-2026.json / rates-2027.json 로드."""
+    year = 2027 if int(year) == 2027 else 2026
+    if year not in _RATE_CACHE:
+        with open(os.path.join(_HERE, f"rates-{year}.json"), encoding="utf-8") as f:
+            _RATE_CACHE[year] = json.load(f)
+    return _RATE_CACHE[year]
+
+
 YEAR = 2026
-HEALTH_RATE = 0.0719             # 건강보험료율 7.19%
-LTC_RATE = 0.009448              # 장기요양보험료율 0.9448%
-POINT_VALUE = 211.5              # 재산보험료부과점수당 금액(원)
-REGIONAL_MIN = 20_160            # 지역가입자 월 보험료 하한(원)
-REGIONAL_MAX = 4_591_740         # 지역가입자 월 보험료 상한(원)
-INCOME_FLOOR_MONTHLY = 280_000   # 소득월액 28만원 이하 → 하한보험료 적용
-PROPERTY_DEDUCTION = 100_000_000  # 재산 과세표준에서 1억원 공제
+_R26 = load_rates(2026)
+_H26 = _R26["health"]
+_D26 = _R26["dependent"]
+_P26 = _R26["pension"]
+
+# 2026년 기준 상수 (기존 코드 호환용)
+HEALTH_RATE = _H26["health_rate_pct"] / 100.0          # 7.19%
+LTC_RATE = _H26["ltc_rate_pct"] / 100.0                # 0.9448%
+LTC_RATIO = _H26["ltc_ratio_pct"] / 100.0              # 13.14% (2026.11월분부터 반올림)
+POINT_VALUE = _H26["point_value"]                      # 211.5
+REGIONAL_MIN = _H26["min_premium"]                     # 20,160
+REGIONAL_MAX = _H26["max_premium"]                     # 4,591,740
+INCOME_FLOOR_MONTHLY = _H26["income_floor_monthly"]    # 280,000
+PROPERTY_DEDUCTION = _H26["property_deduction"]        # 100,000,000
+ROUNDING_UNIT = _H26.get("rounding_unit", 10)
 
 # 피부양자 기준
-DEPENDENT_INCOME_LIMIT = 20_000_000
-DEPENDENT_INCOME_LIMIT_HIGH_PROPERTY = 10_000_000
-PROPERTY_BASE_LIMIT = 540_000_000
-PROPERTY_BASE_LIMIT_HIGH = 900_000_000
-SIBLING_PROPERTY_LIMIT = 180_000_000
-FINANCIAL_INCOME_THRESHOLD = 10_000_000  # 이자·배당 합계 1,000만원 기준
+DEPENDENT_INCOME_LIMIT = _D26["income_limit"]
+DEPENDENT_INCOME_LIMIT_HIGH_PROPERTY = _D26["income_limit_high_property"]
+PROPERTY_BASE_LIMIT = _D26["property_limit"]
+PROPERTY_BASE_LIMIT_HIGH = _D26["property_limit_high"]
+SIBLING_PROPERTY_LIMIT = _D26["sibling_property_limit"]
+FINANCIAL_INCOME_THRESHOLD = _D26["financial_threshold"]
+BUSINESS_EXCEPTION_LIMIT = _D26["business_exception_limit"]
 
 # 연금계좌 세액공제
-PENSION_SUB_LIMIT = 6_000_000    # 연금저축 단독 한도
-PENSION_TOTAL_LIMIT = 9_000_000  # 연금저축+IRP 합산 한도
-PENSION_PAID_LIMIT = 18_000_000  # 연금계좌 총 납입 한도
-ISA_TRANSFER_RATE = 0.10
-ISA_TRANSFER_CAP = 3_000_000
-SALARY_THRESHOLD_LOW = 55_000_000
-TOTAL_INCOME_THRESHOLD_LOW = 45_000_000
+PENSION_SUB_LIMIT = _P26["sub_limit"]
+PENSION_TOTAL_LIMIT = _P26["total_limit"]
+PENSION_PAID_LIMIT = _P26["paid_limit"]
+ISA_TRANSFER_RATE = _P26["isa_transfer_rate"]
+ISA_TRANSFER_CAP = _P26["isa_transfer_cap"]
+SALARY_THRESHOLD_LOW = _P26["salary_threshold_low"]
+TOTAL_INCOME_THRESHOLD_LOW = _P26["total_income_threshold_low"]
 
-# 재산등급별 점수 (국민건강보험법 시행령 별표 4)
-# (재산금액 상한, 만원, 점수)
-PROPERTY_GRADES = [
-    (450, 22), (900, 44), (1350, 66), (1800, 97), (2250, 122),
-    (2700, 146), (3150, 171), (3600, 195), (4050, 219), (4500, 244),
-    (5020, 268), (5590, 294), (6220, 320), (6930, 344), (7710, 365),
-    (8590, 386), (9570, 412), (10700, 439), (11900, 465), (13300, 490),
-    (14800, 516), (16400, 535), (18300, 559), (20400, 586), (22700, 611),
-    (25300, 637), (28100, 659), (31300, 681), (34900, 706), (38800, 731),
-    (43200, 757), (48100, 785), (53600, 812), (59700, 841), (66500, 881),
-    (74000, 921), (82400, 961), (91800, 1001), (103000, 1041), (114000, 1091),
-    (127000, 1141), (142000, 1191), (158000, 1241), (176000, 1291), (196000, 1341),
-    (218000, 1391), (242000, 1451), (270000, 1511), (300000, 1571), (330000, 1641),
-    (363000, 1711), (399300, 1781), (439230, 1851), (483153, 1921), (531468, 1991),
-    (584615, 2061), (643077, 2131), (707385, 2201), (778124, 2271),
-]
-PROPERTY_LAST_POINTS = 2341  # 60등급 (778,124만원 초과)
+PROPERTY_GRADES = [tuple(g) for g in _H26["property_grades"]]
+PROPERTY_LAST_POINTS = _H26["property_last_points"]
 
 
-def property_points(net_property_won: float):
+def floor10(x: float, unit: int = 10) -> int:
+    """10원 미만 절사 (국고금관리법 제47조·국민건강보험법 제107조)."""
+    if x is None or not math.isfinite(x):
+        return 0
+    return int(math.floor((x + 1e-7) / unit) * unit)
+
+
+def property_points(net_property_won: float, rates: dict | None = None):
     """재산 공제 후 금액(원) → (등급, 점수). 0 이하면 (0, 0)."""
     if net_property_won <= 0:
         return 0, 0
+    if rates is None:
+        grades, last_points = PROPERTY_GRADES, PROPERTY_LAST_POINTS
+    else:
+        h = rates["health"]
+        grades = [tuple(g) for g in h["property_grades"]]
+        last_points = h["property_last_points"]
     man = net_property_won / 10_000.0
-    for idx, (upper_man, points) in enumerate(PROPERTY_GRADES, start=1):
+    for idx, (upper_man, points) in enumerate(grades, start=1):
         if man <= upper_man:
             return idx, points
-    return 60, PROPERTY_LAST_POINTS
+    return len(grades) + 1, last_points
 
 
 # ---------------------------------------------------------------------------
@@ -106,41 +139,54 @@ def calc_pension(
     pension: float,
     irp: float,
     isa_transfer: float,
+    rates: dict | None = None,
 ) -> dict:
+    year = 2026
+    if rates is None:
+        P = _P26
+    else:
+        P = rates["pension"]
+        year = int(rates.get("year", 2026))
     if income_basis == "salary":
-        threshold = SALARY_THRESHOLD_LOW
+        threshold = P["salary_threshold_low"]
         basis_label = "총급여"
     else:
-        threshold = TOTAL_INCOME_THRESHOLD_LOW
+        threshold = P["total_income_threshold_low"]
         basis_label = "종합소득금액"
 
     low_bracket = income <= threshold
-    rate = 0.165 if low_bracket else 0.132      # 지방소득세 포함
-    rate_income_tax = 0.15 if low_bracket else 0.12
-    rate_local = 0.015 if low_bracket else 0.012
+    rate = (P["rate_low_pct"] if low_bracket else P["rate_high_pct"]) / 100.0
+    rate_income_tax = (P["income_tax_low_pct"] if low_bracket else P["income_tax_high_pct"]) / 100.0
+    rate_local = (P["local_tax_low_pct"] if low_bracket else P["local_tax_high_pct"]) / 100.0
+
+    sub_limit = P["sub_limit"]
+    total_limit = P["total_limit"]
+    paid_limit = P["paid_limit"]
+    isa_rate = P["isa_transfer_rate"]
+    isa_cap = P["isa_transfer_cap"]
 
     # 연금저축 단독 600만, 연금저축+IRP 합산 900만
-    pension_eligible = min(pension, PENSION_SUB_LIMIT)
-    combined_cap = PENSION_TOTAL_LIMIT
+    pension_eligible = min(pension, sub_limit)
+    combined_cap = total_limit
     base_eligible = min(pension_eligible + irp, combined_cap)
     total_paid = pension + irp
     base_excluded = max(0.0, total_paid - base_eligible)
-    if pension > PENSION_SUB_LIMIT and irp == 0:
-        base_excluded = max(0.0, pension - PENSION_SUB_LIMIT)
+    if pension > sub_limit and irp == 0:
+        base_excluded = max(0.0, pension - sub_limit)
 
     # ISA 만기 전환 추가 공제 (전환금액의 10%, 최대 300만원)
-    isa_extra = min(isa_transfer * ISA_TRANSFER_RATE, ISA_TRANSFER_CAP) if isa_transfer > 0 else 0.0
+    isa_extra = min(isa_transfer * isa_rate, isa_cap) if isa_transfer > 0 else 0.0
     eligible_total = base_eligible + isa_extra
 
     credit_total = eligible_total * rate
     credit_income_tax = eligible_total * rate_income_tax
     credit_local = eligible_total * rate_local
 
-    max_base_credit = PENSION_TOTAL_LIMIT * rate
-    max_total_credit = (PENSION_TOTAL_LIMIT + ISA_TRANSFER_CAP) * rate
+    max_base_credit = total_limit * rate
+    max_total_credit = (total_limit + isa_cap) * rate
 
     return {
-        "year": YEAR,
+        "year": year,
         "income_basis": income_basis,
         "basis_label": basis_label,
         "income": income,
@@ -163,22 +209,24 @@ def calc_pension(
         "credit_local": credit_local,
         "max_base_credit": max_base_credit,
         "max_total_credit": max_total_credit,
-        "monthly_to_fill_base": PENSION_TOTAL_LIMIT / 12.0,
-        "paid_limit": PENSION_PAID_LIMIT,
-        "paid_remaining": max(0.0, PENSION_PAID_LIMIT - total_paid),
+        "monthly_to_fill_base": total_limit / 12.0,
+        "paid_limit": paid_limit,
+        "paid_remaining": max(0.0, paid_limit - total_paid),
     }
 
 
 def run_pension(args) -> int:
+    rates = load_rates(getattr(args, "year", 2026))
     res = calc_pension(
-        args.salary, args.income_basis, args.pension, args.irp, args.isa_transfer
+        args.salary, args.income_basis, args.pension, args.irp, args.isa_transfer, rates
     )
     if args.json:
         print_json({"calculator": "pension_health_calc", "mode": "pension", **res})
         return 0
 
+    year = res["year"]
     print("=" * 78)
-    print(f"연금계좌 세액공제 계산 ({YEAR}년 귀속)  |  상한가와 무한루프")
+    print(f"연금계좌 세액공제 계산 ({year}년 귀속)  |  상한가와 무한루프")
     print("=" * 78)
     print(
         f"입력: {res['basis_label']} {fmt_won(res['income'])} → "
@@ -188,31 +236,12 @@ def run_pension(args) -> int:
     print()
 
     rows = [
-        [
-            "연금저축",
-            fmt_num(res["pension"]),
-            fmt_num(res["pension_eligible"]),
-            "단독 한도 600만원",
-        ],
-        [
-            "IRP·DC(퇴직연금)",
-            fmt_num(res["irp"]),
-            fmt_num(res["irp_eligible"]),
-            "연금저축과 합산 900만원 한도",
-        ],
-        [
-            "ISA 만기 전환 추가",
-            fmt_num(res["isa_transfer"]),
-            fmt_num(res["isa_extra_eligible"]),
-            "전환금액의 10%, 최대 300만원",
-        ],
+        ["연금저축", fmt_num(res["pension"]), fmt_num(res["pension_eligible"]), "단독 한도 600만원"],
+        ["IRP·DC(퇴직연금)", fmt_num(res["irp"]), fmt_num(res["irp_eligible"]), "연금저축과 합산 900만원 한도"],
+        ["ISA 만기 전환 추가", fmt_num(res["isa_transfer"]), fmt_num(res["isa_extra_eligible"]), "전환금액의 10%, 최대 300만원"],
     ]
     print("■ 납입액과 세액공제 대상 금액")
-    print(render_table(
-        ["구분", "납입액(원)", "공제 대상 인정액(원)", "비고"],
-        rows,
-        ["left", "right", "right", "left"],
-    ))
+    print(render_table(["구분", "납입액(원)", "공제 대상 인정액(원)", "비고"], rows, ["left", "right", "right", "left"]))
     print()
 
     print("■ 세액공제 효과")
@@ -234,8 +263,64 @@ def run_pension(args) -> int:
 
 
 # ---------------------------------------------------------------------------
-# 2) 피부양자 자격 + 지역가입자 건보료
+# 2) 피부양자 자격 + 금융소득 허용 한도 + 지역가입자 건보료
 # ---------------------------------------------------------------------------
+def calc_regional_premium(assessed_annual: float, property_tax_base: float, rates: dict | None = None) -> dict:
+    """지역가입자 건강보험료·장기요양보험료 (세대 합산 소득·재산 기준)."""
+    if rates is None:
+        rates = _R26
+    H = rates["health"]
+    prob = float(property_tax_base or 0)
+    assessed = float(assessed_annual or 0)
+    income_monthly = assessed / 12.0
+    health_rate = H["health_rate_pct"] / 100.0
+    ltc_ratio = H["ltc_ratio_pct"] / 100.0
+    min_premium = H["min_premium"]
+    max_premium = H["max_premium"]
+    floor_monthly = H["income_floor_monthly"]
+    deduction = H["property_deduction"]
+    point_value = H["point_value"]
+    unit = H.get("rounding_unit", 10)
+
+    if income_monthly <= floor_monthly:
+        income_premium = float(min_premium)
+        income_premium_note = f"소득월액 {floor_monthly:,}원 이하 → 소득분 하한 {min_premium:,}원"
+    else:
+        income_premium = income_monthly * health_rate
+        income_premium_note = f"소득월액 × {H['health_rate_pct']}%"
+
+    net_property = max(0.0, prob - deduction)
+    grade, points = property_points(net_property, rates)
+    property_premium = points * point_value
+    health_raw = income_premium + property_premium
+    health_premium = floor10(min(max(health_raw, min_premium), max_premium), unit)
+    ltc_premium = floor10(health_premium * ltc_ratio, unit)
+    total_month = health_premium + ltc_premium
+
+    return {
+        "assessed_income_annual": assessed,
+        "income_monthly": income_monthly,
+        "income_premium": income_premium,
+        "income_premium_note": income_premium_note,
+        "property_tax_base": prob,
+        "property_deduction": deduction,
+        "net_property": net_property,
+        "property_grade": grade,
+        "property_points": points,
+        "property_premium": property_premium,
+        "health_raw": health_raw,
+        "health_premium": health_premium,
+        "ltc_rate_pct": H["ltc_rate_pct"],
+        "ltc_ratio_pct": H["ltc_ratio_pct"],
+        "ltc_premium": ltc_premium,
+        "total_month": total_month,
+        "total_year": total_month * 12.0,
+        "min_premium": min_premium,
+        "max_premium": max_premium,
+        "rounding_unit": unit,
+    }
+
+
 def calc_health(
     financial_income: float,
     public_pension: float,
@@ -247,182 +332,531 @@ def calc_health(
     registered: bool,
     rental_income: bool,
     include_financial_under_10m: bool,
+    disabled_or_veteran: bool = False,
+    year: int = 2026,
+    rates: dict | None = None,
 ) -> dict:
+    if rates is None:
+        rates = load_rates(year)
+    H = rates["health"]
+    D = rates["dependent"]
+    year = int(rates.get("year", year))
+
+    financial = float(financial_income)
+    public_pension = float(public_pension)
+    earned = float(earned_income)
+    business = float(business_income)
+    other = float(other_income)
+    prop = float(property_tax_base)
+
     # 금융소득 합산 여부: 1,000만원 이하 미합산, 초과 시 전액 합산 (시행규칙 제44조① 단서)
     if include_financial_under_10m:
         fin_included = True
-        fin_reason = "보수적 가정: 1,000만원 이하도 합산"
-    elif financial_income > FINANCIAL_INCOME_THRESHOLD:
+        fin_reason = "보수적 합산 선택: 1,000만원 이하 금융소득도 합산"
+    elif financial > D["financial_threshold"]:
         fin_included = True
-        fin_reason = f"금융소득 {fmt_won(financial_income)} > 1,000만원 → 전액 합산"
+        fin_reason = f"금융소득 {fmt_won(financial)} > 1,000만원 → 전액 합산"
     else:
         fin_included = False
-        fin_reason = f"금융소득 {fmt_won(financial_income)} ≤ 1,000만원 → 합산 제외"
+        fin_reason = f"금융소득 {fmt_won(financial)} ≤ 1,000만원 → 합산 제외"
 
-    financial_counted = float(financial_income) if fin_included else 0.0
-    other_total = float(public_pension) + float(earned_income) + float(business_income) + float(other_income)
+    financial_counted = financial if fin_included else 0.0
+    other_total = public_pension + earned + business + other
     income_total = other_total + financial_counted
 
-    # ---------- 피부양자 요건 판정 ----------
     checks = []
 
     # (1) 소득요건 2,000만원
-    income_ok = income_total <= DEPENDENT_INCOME_LIMIT
+    income_ok = income_total <= D["income_limit"]
     checks.append({
-        "name": "소득요건 (연 2,000만원 이하)",
+        "name": f"소득요건 (연 {D['income_limit']:,}원 이하)",
         "pass": income_ok,
-        "detail": f"합산 소득 {fmt_won(income_total)}",
+        "tone": "ok" if income_ok else "bad",
+        "detail": (
+            f"합산 소득 {fmt_won(income_total)} " + ("≤" if income_ok else ">")
+            + f" 기준 {fmt_won(D['income_limit'])}"
+            + ("" if income_ok else f" ({fmt_won(income_total - D['income_limit'])} 초과)")
+            + f" · 금융소득: {fin_reason}"
+        ),
     })
 
-    # (2) 사업소득 요건
+    # (2) 사업소득 요건 (장애인·국가유공자·보훈보상대상자 예외 반영)
+    business_exception = False
     if rental_income:
         business_ok = False
-        business_detail = "주택임대소득 있음 → 사업소득 요건 미충족"
-    elif business_income <= 0:
+        business_detail = "주택임대소득 있음 → 사업소득 요건 미충족 (사업자등록 여부와 관계없이 제외; 공단 실무상 장애인·보훈대상자도 예외 없음)"
+    elif business <= 0:
         business_ok = True
-        business_detail = "사업소득 없음"
+        business_detail = "사업소득 없음" + (" (사업자등록자로서 사업소득 없음)" if registered else "")
+    elif disabled_or_veteran:
+        business_exception = True
+        who = "등록 장애인·국가유공자(보훈보상대상자) 상이자"
+        if business <= D["business_exception_limit"]:
+            business_ok = True
+            business_detail = (
+                f"{who} + 사업소득 {fmt_won(business)} ≤ 500만원 → 충족 "
+                "(사업자등록 여부 무관, 시행규칙 별표 1의2 제1호 나목 2)~4))"
+            )
+        else:
+            business_ok = False
+            business_detail = f"{who} + 사업소득 {fmt_won(business)} > 500만원 → 미충족"
     elif registered:
         business_ok = False
-        business_detail = "사업자등록자 + 사업소득 있음 → 요건 미충족"
-    elif business_income <= 5_000_000:
+        business_detail = (
+            f"사업자등록자 + 사업소득 있음({fmt_won(business)}) → 요건 미충족 "
+            "(연 500만원 예외는 등록 장애인·국가유공자 등만 적용)"
+        )
+    elif business <= D["business_exception_limit"]:
         business_ok = True
-        business_detail = "사업자 미등록 + 사업소득 500만원 이하 → 충족"
+        business_detail = f"사업자 미등록 + 사업소득 {fmt_won(business)} ≤ 500만원 → 충족 (주택임대소득 없음)"
     else:
         business_ok = False
-        business_detail = f"사업자 미등록 + 사업소득 {fmt_won(business_income)} > 500만원 → 미충족"
-    checks.append({"name": "사업소득 요건", "pass": business_ok, "detail": business_detail})
+        business_detail = f"사업자 미등록 + 사업소득 {fmt_won(business)} > 500만원 → 미충족"
+    checks.append({
+        "name": "사업소득 요건",
+        "pass": business_ok,
+        "tone": ("warn" if (business_ok and business_exception) else ("ok" if business_ok else "bad")),
+        "detail": business_detail,
+    })
 
     # (3) 재산요건
-    prop = float(property_tax_base)
+    high_property_zone = False
     if relation == "sibling":
-        property_ok = prop <= SIBLING_PROPERTY_LIMIT
+        property_ok = prop <= D["sibling_property_limit"]
         property_detail = (
             f"형제자매 재산세 과세표준 {fmt_won(prop)} "
-            f"{'≤' if property_ok else '>'} 1.8억원"
+            f"{'≤' if property_ok else '>'} 1.8억원" + ("" if property_ok else " → 재산요건 미충족")
         )
-        income_threshold = DEPENDENT_INCOME_LIMIT
-    elif prop <= PROPERTY_BASE_LIMIT:
+        income_threshold = D["income_limit"]
+    elif prop <= D["property_limit"]:
         property_ok = True
-        income_threshold = DEPENDENT_INCOME_LIMIT
+        income_threshold = D["income_limit"]
         property_detail = f"재산세 과세표준 {fmt_won(prop)} ≤ 5.4억원"
-    elif prop <= PROPERTY_BASE_LIMIT_HIGH:
-        income_threshold = DEPENDENT_INCOME_LIMIT_HIGH_PROPERTY
-        property_ok = income_total <= DEPENDENT_INCOME_LIMIT_HIGH_PROPERTY
+    elif prop <= D["property_limit_high"]:
+        high_property_zone = True
+        income_threshold = D["income_limit_high_property"]
+        property_ok = income_total <= D["income_limit_high_property"]
         property_detail = (
             f"재산세 과세표준 {fmt_won(prop)} (5.4억 초과~9억 이하) → "
-            f"소득 1,000만원 이하 필요 (현재 {fmt_won(income_total)})"
+            f"합산 소득 1,000만원 이하 필요 (현재 {fmt_won(income_total)}) → "
+            + ("충족" if property_ok else "미충족")
         )
     else:
         property_ok = False
-        income_threshold = DEPENDENT_INCOME_LIMIT_HIGH_PROPERTY
+        income_threshold = D["income_limit_high_property"]
         property_detail = f"재산세 과세표준 {fmt_won(prop)} > 9억원 → 재산요건 미충족"
-    checks.append({"name": "재산요건", "pass": property_ok, "detail": property_detail})
+    checks.append({
+        "name": "재산요건",
+        "pass": property_ok,
+        "tone": "ok" if property_ok else "bad",
+        "detail": property_detail,
+    })
 
-    # (4) 재산 5.4억 초과~9억 이하 구간의 '소득 1,000만원 이하' 추가 조건
-    if relation != "sibling" and PROPERTY_BASE_LIMIT < prop <= PROPERTY_BASE_LIMIT_HIGH:
-        income_10m_ok = income_total <= DEPENDENT_INCOME_LIMIT_HIGH_PROPERTY
-        checks.append({
-            "name": "고재산 구간 소득요건 (연 1,000만원 이하)",
-            "pass": income_10m_ok,
-            "detail": f"합산 소득 {fmt_won(income_total)}",
-        })
+    eligible = income_ok and business_ok and property_ok
 
-    eligible = all(c["pass"] for c in checks)
-
-    # ---------- 피부양자 유지 가능 금융소득 한도 ----------
-    if relation == "sibling" and prop > SIBLING_PROPERTY_LIMIT:
-        max_financial = None
-    elif prop > PROPERTY_BASE_LIMIT_HIGH and relation != "sibling":
-        max_financial = None
+    # ---------- 금융소득 허용 한도: 총 허용 / 현재 / 추가 가능 / 초과 ----------
+    limit_available = True
+    unavailable_reason = None
+    total_limit = None
+    additional = None
+    excess = None
+    limit_note = ""
+    if not business_ok:
+        limit_available = False
+        unavailable_reason = f"사업소득 요건을 충족하지 못해 금융소득 허용 한도를 표시하지 않습니다. ({business_detail})"
+    elif (relation == "sibling" and prop > D["sibling_property_limit"]) or (
+        relation != "sibling" and prop > D["property_limit_high"]
+    ):
+        limit_available = False
+        unavailable_reason = f"재산요건을 충족하지 못해 금융소득 허용 한도를 표시하지 않습니다. ({property_detail})"
     else:
         T = income_threshold
-        if other_total > T:
-            max_financial = 0.0
+        O = other_total
+        if O > T:
+            total_limit = 0.0
+            additional = 0.0
+            excess = financial
+            limit_note = (
+                f"다른 소득({fmt_won(O)})만으로 이미 기준({fmt_won(T)})을 "
+                f"{fmt_won(O - T)} 초과해 금융소득 허용 한도가 0원입니다."
+            )
+        elif include_financial_under_10m:
+            total_limit = max(0.0, T - O)
+            additional = max(0.0, total_limit - financial)
+            excess = max(0.0, financial - total_limit)
+            limit_note = (
+                "보수적 합산 선택: 금융소득 1,000만원 이하도 전액 합산해 허용 한도를 계산했습니다. "
+                f"(별표 1의2 제1호 가목 기준 {fmt_won(T)} − 다른 소득 {fmt_won(O)} = {fmt_won(total_limit)})"
+            )
         else:
-            room = T - other_total
-            # 금융소득 ≤1,000만원은 미합산, >1,000만원은 전액 합산
-            max_financial = room if room >= FINANCIAL_INCOME_THRESHOLD else float(FINANCIAL_INCOME_THRESHOLD)
+            room = T - O
+            total_limit = room if room >= D["financial_threshold"] else float(D["financial_threshold"])
+            additional = max(0.0, total_limit - financial)
+            excess = max(0.0, financial - total_limit)
+            if room < D["financial_threshold"]:
+                limit_note = (
+                    "금융소득 1,000만원 이하 미합산 규정(시행규칙 제44조① 단서): "
+                    f"다른 소득 여유({fmt_won(room)})가 1,000만원보다 작아도 금융소득 1,000만원까지는 "
+                    "합산 제외되어 유지됩니다. 1,000만원을 1원이라도 넘으면 전액 합산되어 탈락합니다."
+                )
+            else:
+                limit_note = (
+                    "금융소득 1,000만원 초과 시 전액 합산하는 규정(시행규칙 제44조① 단서)을 반영했습니다. "
+                    f"총 허용 한도 = 기준 {fmt_won(T)} − 다른 소득 {fmt_won(O)} = {fmt_won(total_limit)}."
+                )
 
     # ---------- 지역가입자 예상 월 건보료 ----------
-    # 소득월액: 연금·근로 50%, 사업·기타·이자·배당 100%
-    assessed_income = (
-        float(public_pension) * 0.5
-        + float(earned_income) * 0.5
-        + float(business_income)
-        + float(other_income)
-        + financial_counted
+    ev = H.get("income_eval", {
+        "public_pension": 0.5, "earned": 0.5, "business": 1.0, "other": 1.0, "financial": 1.0
+    })
+    assessed = (
+        public_pension * ev["public_pension"]
+        + earned * ev["earned"]
+        + business * ev["business"]
+        + other * ev["other"]
+        + financial_counted * ev["financial"]
     )
-    income_monthly = assessed_income / 12.0
-    if income_monthly <= INCOME_FLOOR_MONTHLY:
-        income_premium = float(REGIONAL_MIN)
-        income_premium_note = "소득월액 28만원 이하 → 하한보험료 20,160원 적용"
+    rp = calc_regional_premium(assessed, prop, rates)
+
+    # ---------- 상태(색상) 판정 ----------
+    warn_reasons = []
+    status = "ok"
+    if not eligible:
+        status = "bad"
     else:
-        income_premium = income_monthly * HEALTH_RATE
-        income_premium_note = f"소득월액 × 7.19%"
+        if limit_available:
+            if additional == 0:
+                warn_reasons.append("추가 가능 금융소득이 0원(한도 소진)")
+            elif total_limit and total_limit > 0 and additional <= total_limit * 0.1:
+                warn_reasons.append("추가 가능 금융소득이 총 허용 한도의 10% 이하")
+        if income_total >= D["income_limit"] * 0.95:
+            warn_reasons.append("합산 소득이 기준의 95% 이상")
+        if high_property_zone:
+            warn_reasons.append("고재산 구간(5.4억 초과~9억 이하): 합산 소득 1,000만원 이하 조건 적용")
+        if business_exception:
+            warn_reasons.append("장애인·국가유공자 등 사업소득 500만원 예외 기준 적용")
+        if warn_reasons:
+            status = "warn"
 
-    net_property = max(0.0, prop - PROPERTY_DEDUCTION)
-    grade, points = property_points(net_property)
-    property_premium = points * POINT_VALUE
-
-    health_premium = income_premium + property_premium
-    if health_premium < REGIONAL_MIN:
-        health_premium = float(REGIONAL_MIN)
-    if health_premium > REGIONAL_MAX:
-        health_premium = float(REGIONAL_MAX)
-    ltc_premium = health_premium * LTC_RATE / HEALTH_RATE
-    total_month = health_premium + ltc_premium
+    if eligible:
+        verdict = (
+            "피부양자 요건 충족(유지 가능) · 주의: 한도 근접/특례 적용"
+            if status == "warn" else "피부양자 요건 충족(유지 가능)"
+        )
+        verdict_short = "⚠ 유지 가능 · 주의" if status == "warn" else "✓ 유지 가능"
+    else:
+        verdict = "피부양자 요건 미충족(지역가입자 전환 예상)"
+        verdict_short = "✕ 탈락 · 지역가입자 전환 예상"
 
     return {
-        "year": YEAR,
+        "year": year,
         "relation": relation,
         "inputs": {
-            "financial_income": financial_income,
+            "financial_income": financial,
             "public_pension": public_pension,
-            "earned_income": earned_income,
-            "business_income": business_income,
-            "other_income": other_income,
-            "property_tax_base": property_tax_base,
+            "earned_income": earned,
+            "business_income": business,
+            "other_income": other,
+            "property_tax_base": prop,
             "registered": registered,
             "rental_income": rental_income,
             "include_financial_under_10m": include_financial_under_10m,
+            "disabled_or_veteran": disabled_or_veteran,
         },
         "financial_income_included": fin_included,
         "financial_income_reason": fin_reason,
         "financial_income_counted": financial_counted,
+        "other_income_total": other_total,
         "income_total": income_total,
-        "income_threshold_for_income_test": DEPENDENT_INCOME_LIMIT,
+        "income_threshold_for_income_test": D["income_limit"],
         "income_threshold_applied": income_threshold,
+        "income_ok": income_ok,
+        "business_ok": business_ok,
+        "business_exception": business_exception,
+        "business_detail": business_detail,
+        "property_ok": property_ok,
+        "property_detail": property_detail,
+        "high_property_zone": high_property_zone,
         "checks": checks,
         "eligible": eligible,
-        "verdict": "피부양자 요건 충족(유지 가능)" if eligible else "피부양자 요건 미충족(지역가입자 전환 예상)",
-        "max_financial_income_for_dependent": max_financial,
-        "regional_premium": {
-            "assessed_income_annual": assessed_income,
-            "income_monthly": income_monthly,
-            "income_premium": income_premium,
-            "income_premium_note": income_premium_note,
-            "property_tax_base": prop,
-            "property_deduction": PROPERTY_DEDUCTION,
-            "net_property": net_property,
-            "property_grade": grade,
-            "property_points": points,
-            "property_premium": property_premium,
-            "health_premium": health_premium,
-            "ltc_premium": ltc_premium,
-            "total_month": total_month,
-            "total_year": total_month * 12.0,
+        "status": status,
+        "warn_reasons": warn_reasons,
+        "verdict": verdict,
+        "verdict_short": verdict_short,
+        # 금융소득 한도 (총 허용 / 현재 / 추가 가능 / 초과)
+        "financial_income_limit": {
+            "available": limit_available,
+            "unavailable_reason": unavailable_reason,
+            "total_limit": total_limit,
+            "current": financial,
+            "additional": additional,
+            "excess": excess,
+            "other_income": other_total,
+            "income_threshold": income_threshold,
+            "conservative": bool(include_financial_under_10m),
+            "note": limit_note,
         },
+        # 기존 키 호환: max_financial_income_for_dependent 는 '총 허용 한도'(추가 가능 금액 아님)
+        "max_financial_income_for_dependent": total_limit,
+        "financial_income_additional_available": additional,
+        "financial_income_excess": excess,
+        "regional_premium": rp,
         "rates": {
-            "health_rate_pct": HEALTH_RATE * 100,
-            "ltc_rate_pct": LTC_RATE * 100,
-            "point_value": POINT_VALUE,
-            "min_premium": REGIONAL_MIN,
-            "max_premium": REGIONAL_MAX,
+            "health_rate_pct": H["health_rate_pct"],
+            "ltc_rate_pct": H["ltc_rate_pct"],
+            "ltc_ratio_pct": H["ltc_ratio_pct"],
+            "point_value": H["point_value"],
+            "min_premium": H["min_premium"],
+            "max_premium": H["max_premium"],
         },
     }
 
 
+# ---------------------------------------------------------------------------
+# 3) 부부 피부양자 판정 + 동일 세대 지역가입자 보험료
+# ---------------------------------------------------------------------------
+def _spouse_inputs(d: dict) -> dict:
+    return {
+        "financial_income": float(d.get("financial_income", 0) or 0),
+        "public_pension": float(d.get("public_pension", 0) or 0),
+        "earned_income": float(d.get("earned_income", 0) or 0),
+        "business_income": float(d.get("business_income", 0) or 0),
+        "other_income": float(d.get("other_income", 0) or 0),
+        "property_tax_base": float(d.get("property_tax_base", 0) or 0),
+        "registered": bool(d.get("registered", False)),
+        "rental_income": bool(d.get("rental_income", False)),
+        "disabled_or_veteran": bool(d.get("disabled_or_veteran", False)),
+    }
+
+
+def calc_health_couple(
+    a: dict,
+    b: dict,
+    include_financial_under_10m: bool = False,
+    year: int = 2026,
+    rates: dict | None = None,
+) -> dict:
+    """부부 모두 같은 직장가입자의 피부양자 후보인 경우.
+
+    시행규칙 별표 1의2 제1호 라목: 기혼자인 피부양자 후보는 부부 모두
+    소득요건(가~다목: 합산소득 2,000만원 이하, 사업소득 요건)을 충족해야 함.
+    재산요건은 개인별 판정.
+    """
+    if rates is None:
+        rates = load_rates(year)
+    pa, pb = _spouse_inputs(a), _spouse_inputs(b)
+    A = calc_health(
+        relation="parent", include_financial_under_10m=include_financial_under_10m,
+        rates=rates, **pa
+    )
+    B = calc_health(
+        relation="parent", include_financial_under_10m=include_financial_under_10m,
+        rates=rates, **pb
+    )
+
+    a_income_req = A["income_ok"] and A["business_ok"]
+    b_income_req = B["income_ok"] and B["business_ok"]
+    shared_income_ok = a_income_req and b_income_req
+    a_eligible = shared_income_ok and A["property_ok"]
+    b_eligible = shared_income_ok and B["property_ok"]
+
+    if shared_income_ok:
+        shared_income_reason = "부부 모두 소득요건(소득 2,000만원 이하·사업소득 요건) 충족"
+    else:
+        parts = []
+        if not a_income_req:
+            parts.append("본인 " + ("소득 2,000만원 초과" if not A["income_ok"] else "사업소득 요건 미충족"))
+        if not b_income_req:
+            parts.append("배우자 " + ("소득 2,000만원 초과" if not B["income_ok"] else "사업소득 요건 미충족"))
+        shared_income_reason = (
+            ", ".join(parts)
+            + " → 시행규칙 별표 1의2 제1호 라목에 따라 부부 동반 탈락"
+        )
+
+    if a_eligible:
+        a_reason = "유지 가능"
+    elif not shared_income_ok:
+        a_reason = "부부 소득요건 미충족으로 동반 탈락"
+    else:
+        a_reason = "본인 재산요건 미충족(재산요건은 개인별 판정)"
+    if b_eligible:
+        b_reason = "유지 가능"
+    elif not shared_income_ok:
+        b_reason = "부부 소득요건 미충족으로 동반 탈락"
+    else:
+        b_reason = "배우자 재산요건 미충족(재산요건은 개인별 판정)"
+
+    assessed_both = A["regional_premium"]["assessed_income_annual"] + B["regional_premium"]["assessed_income_annual"]
+    property_both = pa["property_tax_base"] + pb["property_tax_base"]
+    household_premium = calc_regional_premium(assessed_both, property_both, rates)
+
+    both_drop = (not a_eligible) and (not b_eligible)
+    any_drop = (not a_eligible) or (not b_eligible)
+    if both_drop:
+        actual_premium = household_premium
+        premium_basis = "부부 모두 지역가입자로 전환 → 같은 세대 소득·재산 합산 1건 부과"
+    elif not a_eligible:
+        actual_premium = A["regional_premium"]
+        premium_basis = "본인만 지역가입자로 전환(재산요건 미충족) → 본인 소득·재산 기준"
+    elif not b_eligible:
+        actual_premium = B["regional_premium"]
+        premium_basis = "배우자만 지역가입자로 전환(재산요건 미충족) → 배우자 소득·재산 기준"
+    else:
+        actual_premium = household_premium
+        premium_basis = "부부 모두 피부양자 유지 → 전환 시 참고용(부부 합산 세대 기준)"
+
+    status = "ok"
+    deal = "부부 모두 유지"
+    if both_drop or not shared_income_ok:
+        status = "bad"
+        deal = "부부 동반 탈락 · 모두 지역가입자 전환"
+    elif any_drop:
+        status = "bad"
+        deal = ("본인만 탈락" if not a_eligible else "배우자만 탈락") + " · 1명 지역가입자 전환"
+    elif A["status"] == "warn" or B["status"] == "warn":
+        status = "warn"
+        deal = "부부 모두 유지 · 주의(한도 근접/특례)"
+
+    return {
+        "year": int(rates.get("year", year)),
+        "conservative": bool(include_financial_under_10m),
+        "a": A,
+        "b": B,
+        "shared_income_ok": shared_income_ok,
+        "shared_income_reason": shared_income_reason,
+        "a_income_req": a_income_req,
+        "b_income_req": b_income_req,
+        "a_eligible": a_eligible,
+        "b_eligible": b_eligible,
+        "a_reason": a_reason,
+        "b_reason": b_reason,
+        "both_drop": both_drop,
+        "any_drop": any_drop,
+        "actual_premium": actual_premium,
+        "household_premium": household_premium,
+        "premium_basis": premium_basis,
+        "status": status,
+        "deal": deal,
+    }
+
+
+# ---------------------------------------------------------------------------
+# 4) 금융소득 역산 계산기
+# ---------------------------------------------------------------------------
+def calc_financial_reverse(
+    financial_income: float = 0,
+    public_pension: float = 0,
+    earned_income: float = 0,
+    business_income: float = 0,
+    other_income: float = 0,
+    property_tax_base: float = 0,
+    relation: str = "parent",
+    registered: bool = False,
+    rental_income: bool = False,
+    include_financial_under_10m: bool = False,
+    disabled_or_veteran: bool = False,
+    etf_yield_pct: float = 12.0,
+    taxable_ratio_pct: float = 100.0,
+    dividend_tax_pct: float = 15.4,
+    additional_invest: float | None = None,
+    year: int = 2026,
+    rates: dict | None = None,
+) -> dict:
+    if rates is None:
+        rates = load_rates(year)
+    base = calc_health(
+        financial_income, public_pension, earned_income, business_income, other_income,
+        property_tax_base, relation, registered, rental_income, include_financial_under_10m,
+        disabled_or_veteran, year, rates,
+    )
+    y = float(etf_yield_pct) / 100.0
+    r = float(taxable_ratio_pct) / 100.0
+    tax_rate = float(dividend_tax_pct) / 100.0
+    fl = base["financial_income_limit"]
+
+    out = {
+        "year": int(rates.get("year", year)),
+        "base": base,
+        "etf_yield_pct": float(etf_yield_pct),
+        "taxable_ratio_pct": float(taxable_ratio_pct),
+        "dividend_tax_pct": float(dividend_tax_pct),
+        "limit_available": fl["available"],
+        "unavailable_reason": fl["unavailable_reason"],
+        "total_limit": fl["total_limit"],
+        "current": fl["current"],
+        "additional": fl["additional"],
+        "excess": fl["excess"],
+        "conservative": bool(include_financial_under_10m),
+        "note": fl["note"],
+        "additional_invest": additional_invest,
+        "total_investment_capacity": None,
+        "additional_investment_capacity": None,
+        "current_investment_equivalent": None,
+        "max_annual_distribution": None,
+        "max_monthly_distribution": None,
+        "current_monthly_distribution": None,
+        "additional_monthly_distribution": None,
+        "scenarios": None,
+    }
+    if not fl["available"]:
+        return out
+
+    div = y * r
+    if div > 0:
+        out["total_investment_capacity"] = fl["total_limit"] / div
+        out["additional_investment_capacity"] = fl["additional"] / div
+        out["current_investment_equivalent"] = fl["current"] / div
+    if r > 0:
+        out["max_annual_distribution"] = fl["total_limit"] / r
+        out["max_monthly_distribution"] = out["max_annual_distribution"] / 12.0
+        out["current_monthly_distribution"] = fl["current"] / r / 12.0
+        out["additional_monthly_distribution"] = fl["additional"] / r / 12.0
+
+    def scenario(fin_income, eligible, premium):
+        monthly_gross = (fin_income / r / 12.0) if r > 0 else 0.0
+        monthly_tax = monthly_gross * tax_rate
+        monthly_health = 0.0 if eligible else premium["total_month"]
+        monthly_net = monthly_gross - monthly_tax - monthly_health
+        return {
+            "financial_income": fin_income,
+            "eligible": eligible,
+            "monthly_gross": monthly_gross,
+            "monthly_tax": monthly_tax,
+            "monthly_health": monthly_health,
+            "monthly_net": monthly_net,
+            "annual_gross": monthly_gross * 12.0,
+            "annual_tax": monthly_tax * 12.0,
+            "annual_health": monthly_health * 12.0,
+            "annual_net": monthly_net * 12.0,
+        }
+
+    max_sc = scenario(fl["total_limit"], True, None)
+    cur_sc = scenario(fl["current"], base["eligible"], base["regional_premium"])
+    cur_sc["excess"] = fl["excess"]
+    cur_sc["status"] = base["status"]
+
+    proj_sc = None
+    if additional_invest is not None and float(additional_invest) > 0:
+        projected_fin = fl["current"] + float(additional_invest) * y * r
+        proj_base = calc_health(
+            projected_fin, public_pension, earned_income, business_income, other_income,
+            property_tax_base, relation, registered, rental_income, include_financial_under_10m,
+            disabled_or_veteran, year, rates,
+        )
+        proj_sc = scenario(projected_fin, proj_base["eligible"], proj_base["regional_premium"])
+        proj_sc["additional_invest"] = float(additional_invest)
+        proj_sc["excess"] = proj_base["financial_income_limit"]["excess"]
+        proj_sc["status"] = proj_base["status"]
+
+    out["scenarios"] = {"max": max_sc, "current": cur_sc, "projected": proj_sc}
+    return out
+
+
+# ---------------------------------------------------------------------------
+# CLI 출력
+# ---------------------------------------------------------------------------
 def run_health(args) -> int:
+    rates = load_rates(getattr(args, "year", 2026))
     res = calc_health(
         args.financial_income,
         args.public_pension,
@@ -434,18 +868,23 @@ def run_health(args) -> int:
         args.registered,
         args.rental_income,
         args.include_financial_under_10m,
+        getattr(args, "disabled_or_veteran", False),
+        getattr(args, "year", 2026),
+        rates,
     )
     if args.json:
         print_json({"calculator": "pension_health_calc", "mode": "health", **res})
         return 0
 
     rp = res["regional_premium"]
+    fl = res["financial_income_limit"]
+    year = res["year"]
     rel_label = {
         "spouse": "배우자", "parent": "직계존속(부모)", "child": "직계비속(자녀)", "sibling": "형제자매",
     }[res["relation"]]
 
     print("=" * 78)
-    print(f"피부양자 자격 체크 & 지역가입자 예상 건보료 ({YEAR}년 기준)  |  상한가와 무한루프")
+    print(f"피부양자 자격 체크 & 지역가입자 예상 건보료 ({year}년 기준)  |  상한가와 무한루프")
     print("=" * 78)
     print(f"관계: {rel_label}")
     print(f"금융소득 처리: {res['financial_income_reason']}")
@@ -459,25 +898,35 @@ def run_health(args) -> int:
     print(render_table(["요건", "판정", "내용"], rows, ["left", "center", "left"]))
     print()
     print(f"  ▶ 판정: {res['verdict']}")
-    mf = res["max_financial_income_for_dependent"]
-    if mf is None:
-        print("  ▶ 재산요건 때문에 소득과 무관하게 피부양자 유지가 어렵습니다.")
+    if res["warn_reasons"]:
+        print(f"     주의: {' / '.join(res['warn_reasons'])}")
+    print()
+
+    print("■ 금융소득 한도 (총 허용 / 현재 / 추가 가능 / 초과)")
+    if not fl["available"]:
+        print(f"  · {fl['unavailable_reason']}")
     else:
-        print(f"  ▶ 현재 다른 소득 기준, 피부양자 유지가 가능한 금융소득(이자+배당) 한도: 약 {fmt_won(mf)}")
-        print("     (금융소득 1,000만원 이하 미합산·초과 시 전액 합산 규정 반영)")
+        limit_rows = [
+            ["총 허용 한도", fmt_num(fl["total_limit"]) + "원", fmt_eok(fl["total_limit"])],
+            ["현재 금융소득", fmt_num(fl["current"]) + "원", "합산" if res["financial_income_included"] else "합산 제외"],
+            ["추가 가능 금액", fmt_num(fl["additional"]) + "원", fmt_eok(fl["additional"])],
+            ["초과 금액", fmt_num(fl["excess"]) + "원", fmt_eok(fl["excess"])],
+        ]
+        print(render_table(["구분", "금액", "비고"], limit_rows, ["left", "right", "left"]))
+        print(f"  · {fl['note']}")
     print()
 
     print("■ 지역가입자 전환 시 예상 월 건보료 (간이)")
     prem_rows = [
         ["① 연간 평가소득", fmt_num(rp["assessed_income_annual"]) + "원", "연금·근로 50% + 사업·기타·금융 100%"],
         ["② 소득월액 (① ÷ 12)", fmt_num(rp["income_monthly"]) + "원", ""],
-        ["③ 소득보험료", fmt_num(rp["income_premium"]) + "원", rp["income_premium_note"]],
-        ["④ 재산 과세표준", fmt_num(rp["property_tax_base"]) + "원", f"− 1억원 공제 = {fmt_num(rp['net_property'])}원"],
-        ["⑤ 재산등급·점수", f"{rp['property_grade']}등급 / {rp['property_points']}점", f"점수 × {POINT_VALUE}원"],
-        ["⑥ 재산보험료", fmt_num(rp["property_premium"]) + "원", "⑤ × 211.5원"],
-        ["⑦ 건강보험료 (③+⑥)", fmt_num(rp["health_premium"]) + "원", "하한 20,160원 / 상한 4,591,740원 적용"],
-        ["⑧ 장기요양보험료", fmt_num(rp["ltc_premium"]) + "원", "⑦ × 0.9448% ÷ 7.19%"],
-        ["⑨ 월 합계 (⑦+⑧)", fmt_num(rp["total_month"]) + "원", ""],
+        ["③ 소득분 보험료", fmt_num(rp["income_premium"]) + "원", rp["income_premium_note"]],
+        ["④ 재산 과세표준", fmt_num(rp["property_tax_base"]) + "원", f"− {fmt_num(rp['property_deduction'])}원 공제 = {fmt_num(rp['net_property'])}원"],
+        ["⑤ 재산등급·점수", f"{rp['property_grade']}등급 / {rp['property_points']}점", f"점수 × {rates['health']['point_value']}원"],
+        ["⑥ 재산분 보험료", fmt_num(rp["property_premium"]) + "원", "⑤ × 점수당 금액"],
+        ["⑦ 건강보험료 (③+⑥)", fmt_num(rp["health_premium"]) + "원", f"합계 {rp['health_raw']:,.1f}원 → 10원 미만 절사 · 하한 {fmt_num(rp['min_premium'])}원 / 상한 {fmt_num(rp['max_premium'])}원"],
+        ["⑧ 장기요양보험료", fmt_num(rp["ltc_premium"]) + "원", f"⑦ × {rp['ltc_ratio_pct']}% ({rp['ltc_rate_pct']}% ÷ {rates['health']['health_rate_pct']}% 반올림) → 10원 미만 절사"],
+        ["⑨ 월 합계 (⑦+⑧)", fmt_num(rp["total_month"]) + "원", fmt_eok(rp["total_month"])],
         ["⑩ 연간 합계 (⑨ × 12)", fmt_num(rp["total_year"]) + "원", f"약 {fmt_eok(rp['total_year'])}"],
     ]
     print(render_table(["구분", "금액", "산식·비고"], prem_rows, ["left", "right", "left"]))
@@ -492,16 +941,107 @@ def run_health(args) -> int:
     print("  · 금융소득 1,000만원 이하 미합산은 시행규칙 제44조① 단서에 따른 것으로, 공단 실무·해석에")
     print("    따라 달라질 수 있습니다. 경계값은 --include-financial-under-10m 로 보수적 계산 후 공단에 확인하세요.")
     print("  · 공적연금은 피부양자 소득 판정에 100% 반영되지만, 지역보험료 소득월액에서는 50%만 반영됩니다.")
+    print("  · 건강보험료·장기요양보험료는 각각 10원 미만 절사하며, 2026년 11월분부터 장기요양보험료는")
+    print("    건강보험료의 13.14%(0.9448% ÷ 7.19% 반올림)입니다.")
     print("  · 사적연금(연금저축·IRP) 수령액과 ISA 운용수익은 현행 실무상 미반영(제도 변경 논의 있음)입니다.")
-    print("  · 전월세 평가액, 주택금융부채 공제, 경감·감액, 부부 동반 판정은 반영하지 않은 간이 계산입니다.")
+    print("  · 전월세 평가액, 주택금융부채 공제, 경감·감액은 반영하지 않은 간이 계산입니다.")
     print("  · 실제 자격과 보험료는 국민건강보험공단(1577-1000)에서 확인하세요.")
     return 0
 
 
-# ---------------------------------------------------------------------------
+def run_couple(args) -> int:
+    rates = load_rates(getattr(args, "year", 2026))
+    a = {
+        "financial_income": args.a_financial_income,
+        "public_pension": args.a_public_pension,
+        "earned_income": args.a_earned_income,
+        "business_income": args.a_business_income,
+        "other_income": args.a_other_income,
+        "property_tax_base": args.a_property_tax_base,
+        "registered": args.a_registered,
+        "rental_income": args.a_rental_income,
+        "disabled_or_veteran": args.a_disabled_or_veteran,
+    }
+    b = {
+        "financial_income": args.b_financial_income,
+        "public_pension": args.b_public_pension,
+        "earned_income": args.b_earned_income,
+        "business_income": args.b_business_income,
+        "other_income": args.b_other_income,
+        "property_tax_base": args.b_property_tax_base,
+        "registered": args.b_registered,
+        "rental_income": args.b_rental_income,
+        "disabled_or_veteran": args.b_disabled_or_veteran,
+    }
+    res = calc_health_couple(a, b, args.include_financial_under_10m, getattr(args, "year", 2026), rates)
+    if args.json:
+        print_json({"calculator": "pension_health_calc", "mode": "couple", **res})
+        return 0
+
+    print("=" * 78)
+    print(f"부부 피부양자 판정 & 동일 세대 지역가입자 보험료 ({res['year']}년 기준)  |  상한가와 무한루프")
+    print("=" * 78)
+    print(f"배우자 소득요건: {res['shared_income_reason']}")
+    print(f"  · 본인: {'유지' if res['a_eligible'] else '탈락'} — {res['a_reason']}")
+    print(f"  · 배우자: {'유지' if res['b_eligible'] else '탈락'} — {res['b_reason']}")
+    print(f"  ▶ 판정: {res['deal']}")
+    ap = res["actual_premium"]
+    print(f"  보험료 기준: {res['premium_basis']}")
+    print(f"  · 월 건강보험료 {fmt_num(ap['health_premium'])}원 / 장기요양보험료 {fmt_num(ap['ltc_premium'])}원 / 월 합계 {fmt_num(ap['total_month'])}원 / 연간 {fmt_num(ap['total_year'])}원")
+    print()
+    print("주의: 실제 자격·보험료는 국민건강보험공단(1577-1000)에서 확인하세요.")
+    return 0
+
+
+def run_reverse(args) -> int:
+    rates = load_rates(getattr(args, "year", 2026))
+    res = calc_financial_reverse(
+        args.financial_income, args.public_pension, args.earned_income, args.business_income,
+        args.other_income, args.property_tax_base, args.relation, args.registered,
+        args.rental_income, args.include_financial_under_10m, args.disabled_or_veteran,
+        args.etf_yield * 100.0, args.taxable_ratio * 100.0, args.dividend_tax * 100.0,
+        args.additional_invest, getattr(args, "year", 2026), rates,
+    )
+    if args.json:
+        print_json({"calculator": "pension_health_calc", "mode": "reverse", **res})
+        return 0
+
+    print("=" * 78)
+    print(f"금융소득 역산 계산기 ({res['year']}년 기준)  |  상한가와 무한루프")
+    print("=" * 78)
+    if not res["limit_available"]:
+        print(f"  · {res['unavailable_reason']}")
+        return 0
+    print(f"  · 피부양자 유지 가능 금융소득(총 허용): {fmt_num(res['total_limit'])}원")
+    print(f"  · 현재 금융소득: {fmt_num(res['current'])}원 / 추가 가능 금융소득: {fmt_num(res['additional'])}원 / 초과: {fmt_num(res['excess'])}원")
+    print(f"  · 추가 투자 가능 금액: {fmt_num(res['additional_investment_capacity'] or 0)}원 (총 투자 한도 {fmt_num(res['total_investment_capacity'] or 0)}원)")
+    print(f"  · 월 분배금 허용 범위(세전): 0원 ~ {fmt_num(res['max_monthly_distribution'] or 0)}원 (현재 {fmt_num(res['current_monthly_distribution'] or 0)}원)")
+    sc = res["scenarios"]
+    print(f"  · 한도 내 최대 월 실질 현금흐름: {fmt_num(sc['max']['monthly_net'])}원 (연 {fmt_num(sc['max']['annual_net'])}원)")
+    print(f"  · 현재 기준 월 실질 현금흐름: {fmt_num(sc['current']['monthly_net'])}원 (건보료 {fmt_num(sc['current']['monthly_health'])}원, {'유지' if sc['current']['eligible'] else '탈락'})")
+    if sc.get("projected"):
+        p = sc["projected"]
+        print(f"  · 추가 투자 반영 시 월 실질 현금흐름: {fmt_num(p['monthly_net'])}원 (건보료 {fmt_num(p['monthly_health'])}원, {'유지' if p['eligible'] else '탈락'})")
+    print()
+    print("주의: 가정 기반 간이 계산이며 실제 자격·보험료는 국민건강보험공단(1577-1000)에서 확인하세요.")
+    return 0
+
+
+def _add_income_args(p, prefix: str, label: str):
+    p.add_argument(f"--{prefix}financial-income", type=parse_won, default=0, help=f"{label} 연간 이자+배당 소득")
+    p.add_argument(f"--{prefix}public-pension", type=parse_won, default=0, help=f"{label} 공적연금 연 수령액")
+    p.add_argument(f"--{prefix}earned-income", type=parse_won, default=0, help=f"{label} 근로소득(총급여)")
+    p.add_argument(f"--{prefix}business-income", type=parse_won, default=0, help=f"{label} 사업소득금액")
+    p.add_argument(f"--{prefix}other-income", type=parse_won, default=0, help=f"{label} 기타소득금액")
+    p.add_argument(f"--{prefix}property-tax-base", type=parse_won, default=0, help=f"{label} 재산세 과세표준 합계")
+    p.add_argument(f"--{prefix}registered", action="store_true", help=f"{label} 사업자등록자")
+    p.add_argument(f"--{prefix}rental-income", action="store_true", help=f"{label} 주택임대소득 있음")
+    p.add_argument(f"--{prefix}disabled-or-veteran", action="store_true", help=f"{label} 등록 장애인 또는 국가유공자·보훈보상대상자 상이자")
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
-        description="연금 세액공제 & 은퇴 후 건보료 시뮬레이터 (2026년 기준)",
+        description="연금 세액공제 & 은퇴 후 건보료 시뮬레이터 (2026년 기준, rates-*.json 로드)",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=__doc__,
     )
@@ -518,6 +1058,7 @@ def build_parser() -> argparse.ArgumentParser:
                     help="IRP·DC 퇴직연금 본인 추가납입액(원). 기본 300만원")
     pp.add_argument("--isa-transfer", type=parse_won, default=0,
                     help="ISA 만기 후 연금계좌로 옮긴 금액(원). 전환액의 10%(최대 300만원) 추가 공제")
+    pp.add_argument("--year", type=int, choices=[2026, 2027], default=2026, help="기준 연도 (기본 2026)")
     pp.add_argument("--json", action="store_true", help="결과를 JSON으로 출력")
     pp.set_defaults(func=run_pension)
 
@@ -542,8 +1083,41 @@ def build_parser() -> argparse.ArgumentParser:
                     help="주택임대소득 있음 (사업소득 요건 미충족)")
     hp.add_argument("--include-financial-under-10m", action="store_true",
                     help="1,000만원 이하 금융소득도 합산하는 보수적 가정으로 계산")
+    hp.add_argument("--disabled-or-veteran", action="store_true",
+                    help="등록 장애인 또는 국가유공자·보훈보상대상자 상이자 (사업소득 연 500만원 이하 예외, 사업자등록 여부 무관)")
+    hp.add_argument("--year", type=int, choices=[2026, 2027], default=2026, help="기준 연도 (기본 2026)")
     hp.add_argument("--json", action="store_true", help="결과를 JSON으로 출력")
     hp.set_defaults(func=run_health)
+
+    cp = sub.add_parser("couple", help="부부 피부양자 동반 탈락 판정 및 동일 세대 지역가입자 보험료")
+    _add_income_args(cp, "a-", "[본인]")
+    _add_income_args(cp, "b-", "[배우자]")
+    cp.add_argument("--include-financial-under-10m", action="store_true",
+                    help="1,000만원 이하 금융소득도 합산하는 보수적 가정")
+    cp.add_argument("--year", type=int, choices=[2026, 2027], default=2026, help="기준 연도 (기본 2026)")
+    cp.add_argument("--json", action="store_true", help="결과를 JSON으로 출력")
+    cp.set_defaults(func=run_couple)
+
+    rp = sub.add_parser("reverse", help="금융소득 역산: 유지 가능 금융소득·추가 투자 가능 금액·월 분배금·실질 현금흐름")
+    rp.add_argument("--financial-income", type=parse_won, default=0, help="현재 연간 금융소득(이자+배당)")
+    rp.add_argument("--public-pension", type=parse_won, default=0, help="공적연금 연 수령액")
+    rp.add_argument("--earned-income", type=parse_won, default=0, help="근로소득(총급여)")
+    rp.add_argument("--business-income", type=parse_won, default=0, help="사업소득금액")
+    rp.add_argument("--other-income", type=parse_won, default=0, help="기타소득금액")
+    rp.add_argument("--property-tax-base", type=parse_won, default=0, help="재산세 과세표준 합계")
+    rp.add_argument("--relation", choices=["spouse", "parent", "child", "sibling"], default="parent")
+    rp.add_argument("--registered", action="store_true")
+    rp.add_argument("--rental-income", action="store_true")
+    rp.add_argument("--include-financial-under-10m", action="store_true")
+    rp.add_argument("--disabled-or-veteran", action="store_true")
+    rp.add_argument("--etf-yield", type=parse_percent, default=0.12, help="ETF 예상 연 분배율 %% (기본 12)")
+    rp.add_argument("--taxable-ratio", type=parse_percent, default=1.0,
+                    help="분배금 중 과세 대상(금융소득) 비율 %% (기본 100)")
+    rp.add_argument("--dividend-tax", type=parse_percent, default=0.154, help="분배금 세율 %% (기본 15.4)")
+    rp.add_argument("--additional-invest", type=parse_won, default=None, help="추가 투자 예정 금액(원, 선택)")
+    rp.add_argument("--year", type=int, choices=[2026, 2027], default=2026, help="기준 연도 (기본 2026)")
+    rp.add_argument("--json", action="store_true", help="결과를 JSON으로 출력")
+    rp.set_defaults(func=run_reverse)
 
     return p
 

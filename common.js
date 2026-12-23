@@ -315,11 +315,73 @@ function setUnit(id, unit){
     btns[i].classList.toggle('active', btns[i].getAttribute('data-unit') === unit);
   }
 }
-/* 입력값을 연간 기준 금액으로 읽기 (월간 선택 시 ×12) */
+/* 단위 전환 시 표시값 반올림(예: 연 10,000,001원 ÷ 12 → 월 833,333원)으로
+   원본 연간 금액이 손실되지 않도록, 입력창별로 단위·표시값·원본 연간 금액을 함께 보관한다.
+   사용자가 숫자 입력창을 직접 고치면(syncUnitInput) 그 값 기준으로 원본을 갱신한다. */
+var unitState = {};
+var unitSwitching = false;
+function storedBaseOf(id, unit, displayValue){
+  var st = unitState[id];
+  if (st && st.unit === unit && st.display === String(displayValue)) return st.base;
+  return null;
+}
+function annualBaseOf(id, unit, displayValue){
+  var st = storedBaseOf(id, unit, displayValue);
+  if (st !== null) return st;
+  var raw = String(displayValue).trim();
+  if (raw === '') return 0;
+  var v = parseMoney(raw);
+  if (!isFinite(v)) return null;
+  return unit === 'monthly' ? v * 12 : v;
+}
+function syncUnitInput(id){
+  var el = $(id);
+  if (!el) return;
+  var raw = String(el.value);
+  if (raw.trim() === ''){ delete unitState[id]; return; }
+  var v = parseMoney(raw);
+  if (!isFinite(v)){ delete unitState[id]; return; }
+  var unit = unitOf(id);
+  unitState[id] = { unit: unit, display: raw, base: unit === 'monthly' ? v * 12 : v };
+}
+/* 단위 버튼 클릭 시 호출: 표시값만 환산하고 원본 연간 금액은 보존한다. */
+function convertUnit(id, newUnit){
+  if (newUnit !== 'monthly' && newUnit !== 'annual') return false;
+  var curUnit = unitOf(id);
+  if (curUnit === newUnit) return false;
+  var el = $(id);
+  if (el){
+    var raw = String(el.value);
+    var base = annualBaseOf(id, curUnit, raw);
+    if (raw.trim() !== '' && base !== null && isFinite(base)){
+      if (newUnit === 'monthly'){
+        var m = base / 12;
+        el.value = Math.abs(m - Math.round(m)) < 0.5 ? fmtNum(Math.round(m)) : fmtNum(m, 2);
+        unitState[id] = { unit: 'monthly', display: String(el.value), base: base };
+      } else {
+        var disp = Math.abs(base - Math.round(base)) < 1e-9 ? fmtNum(Math.round(base)) : fmtNum(base, 2);
+        el.value = disp;
+        var exact = parseMoney(disp);
+        unitState[id] = { unit: 'annual', display: disp, base: isFinite(exact) ? exact : base };
+      }
+    } else {
+      delete unitState[id];
+    }
+  }
+  setUnit(id, newUnit);
+  return true;
+}
+/* 입력값을 연간 기준 금액으로 읽기 (월간 선택 시 ×12, 단 원본 연간 금액이 보존되어 있으면 그 값) */
 function readAnnual(id, dflt){
   var v = readMoney(id, dflt);
   if (!isFinite(v)) return NaN;
-  return unitOf(id) === 'monthly' ? v * 12 : v;
+  if (unitOf(id) !== 'monthly') return v;
+  var el = $(id);
+  if (el){
+    var st = storedBaseOf(id, 'monthly', el.value);
+    if (st !== null && isFinite(st)) return st;
+  }
+  return v * 12;
 }
 function updatePreviews(){
   var nodes = document.querySelectorAll('[data-unit-preview]');
@@ -332,7 +394,13 @@ function updatePreviews(){
     var v = parseMoney(raw);
     if (!isFinite(v)){ nodes[i].textContent = '숫자로 입력하세요 (예: 1200만원, 50만, 0)'; continue; }
     if (unitOf(id) === 'monthly'){
-      nodes[i].textContent = '월 ' + fmtWon(v) + ' × 12 = 연 ' + fmtWonBoth(v * 12);
+      var st = storedBaseOf(id, 'monthly', el.value);
+      var annualBase = (st !== null && isFinite(st)) ? st : v * 12;
+      if (Math.abs(annualBase - v * 12) > 1e-6){
+        nodes[i].textContent = '월 ' + fmtWon(v) + ' 표시 · 연 ' + fmtWonBoth(annualBase) + ' 기준으로 계산 (연간 전환 시 복원)';
+      } else {
+        nodes[i].textContent = '월 ' + fmtWon(v) + ' × 12 = 연 ' + fmtWonBoth(v * 12);
+      }
     } else {
       nodes[i].textContent = '연 ' + fmtWonBoth(v) + (v > 0 ? ' (월 ' + fmtWon(v / 12) + ')' : '');
     }
@@ -511,6 +579,35 @@ function updateYearUI(){
   }
 }
 
+/* 단위 토글 배선: 입력창 직접 편집 감지 + 단위 버튼 클릭 처리 */
+function initUnitToggles(){
+  // 단위 입력창을 사용자가 직접 고치면 그 값 기준으로 원본 연간 금액 갱신
+  var unitBoxes = document.querySelectorAll('[data-unit-for]');
+  for (var u = 0; u < unitBoxes.length; u++){
+    (function(id){
+      var el = $(id);
+      if (!el) return;
+      el.addEventListener('input', function(){ if (!unitSwitching) syncUnitInput(id); });
+    })(unitBoxes[u].getAttribute('data-unit-for'));
+  }
+  // 월간/연간 토글: 표시값은 환산하되 원본 연간 금액은 보존 (convertUnit)
+  document.addEventListener('click', function(e){
+    var btn = e.target && e.target.closest ? e.target.closest('.unit-btn') : null;
+    if (!btn) return;
+    e.preventDefault();
+    var box = btn.parentElement;
+    var id = box.getAttribute('data-unit-for');
+    var newUnit = btn.getAttribute('data-unit');
+    if (!convertUnit(id, newUnit)) return;
+    updatePreviews();
+    var el = $(id);
+    if (el){
+      unitSwitching = true;
+      try { el.dispatchEvent(new Event('input', {bubbles: true})); } finally { unitSwitching = false; }
+    }
+  });
+}
+
 function initUI(){
   var tabBtns = document.querySelectorAll('.tab');
   for (var i = 0; i < tabBtns.length; i++){
@@ -547,33 +644,7 @@ function initUI(){
     ps.addEventListener('input', function(){ updatePreviews(); runRender('stock'); });
     ps.addEventListener('change', function(){ updatePreviews(); runRender('stock'); });
   }
-  // 월간/연간 토글: 입력값을 실제로 환산해 표시값도 바꿈
-  document.addEventListener('click', function(e){
-    var btn = e.target && e.target.closest ? e.target.closest('.unit-btn') : null;
-    if (!btn) return;
-    e.preventDefault();
-    var box = btn.parentElement;
-    var id = box.getAttribute('data-unit-for');
-    var cur = box.querySelector('.unit-btn.active');
-    var curUnit = cur ? cur.getAttribute('data-unit') : 'annual';
-    var newUnit = btn.getAttribute('data-unit');
-    if (curUnit === newUnit) return;
-    var el = $(id);
-    if (el){
-      var raw = String(el.value).trim();
-      if (raw !== ''){
-        var v = parseMoney(raw);
-        if (isFinite(v)){
-          var converted = (curUnit === 'annual' && newUnit === 'monthly') ? v / 12 : v * 12;
-          el.value = Math.abs(converted - Math.round(converted)) < 0.5 ? fmtNum(Math.round(converted)) : fmtNum(converted, 2);
-        }
-      }
-    }
-    if (cur) cur.classList.remove('active');
-    btn.classList.add('active');
-    updatePreviews();
-    if (el) el.dispatchEvent(new Event('input', {bubbles: true}));
-  });
+  initUnitToggles();
   // 모듈별 초기 훅 (프리셋 등)
   var names = Object.keys(App.modules);
   for (var m = 0; m < names.length; m++){
@@ -618,6 +689,7 @@ App.parse = {money: parseMoney, num: parseNum, readNum: readNum, readMoney: read
 App.ui = {table: table, kpis: kpis, sec: sec, sumList: sumList, checklist: checklist, sourcesList: sourcesList, showError: showError, clearError: clearError};
 App.getYear = getYear; App.yearRates = yearRates; App.statusPills = statusPills;
 App.unitOf = unitOf; App.setUnit = setUnit; App.updatePreviews = updatePreviews;
+App.convertUnit = convertUnit; App.syncUnitInput = syncUnitInput; App.initUnitToggles = initUnitToggles;
 App.register = register; App.runRender = runRender; App.renderAll = renderAll; App.setTab = setTab; App.setSubtab = setSubtab;
 App.qval = qval; App.qchk = qchk; App.qsel = qsel; App.floor10 = floor10; App.boot = boot;
 
